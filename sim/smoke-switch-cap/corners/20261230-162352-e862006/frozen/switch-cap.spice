@@ -1,0 +1,10 @@
+* Smoke fixture: one sg13_lv_nmos sampling switch charging one cap_cmim.
+*
+* vin is applied from t = 0 with the switch off; the gate then rises to
+* {vdd_val} and the switch charges the capacitor from 0 V toward vin. The
+* harness owns models, .temp, the PVT parameters and the .control block.
+Vin in 0 {vin}
+Vclk clk 0 PULSE(0 {vdd_val} 1n 100p 100p 50n 100n)
+XM1 out clk in 0 sg13_lv_nmos w=2u l=0.13u
+XC out 0 cap_cmim w=20u l=20u
+.ic v(out)=0
