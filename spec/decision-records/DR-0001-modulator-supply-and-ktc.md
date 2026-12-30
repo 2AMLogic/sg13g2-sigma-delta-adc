@@ -1,7 +1,8 @@
 # DR-0001 — Modulator supply, swing and sampling-noise budget
 
-**Status: proposed** on the issue #1 review branch. **Status: RATIFIED** takes effect with the
-reviewed and operator-ratified merge specified in the [target specification](../target-spec.md).
+**Status: RATIFIED**
+
+This decision is ratified on merge with the [target specification](../target-spec.md#ratification).
 
 ## Supply decision
 

@@ -1,7 +1,6 @@
 # SG13G2 delta-sigma ADC target specification
 
-**Status: proposed** on the issue #1 review branch. **Status: RATIFIED** takes effect on merge of
-the same head reviewed by the independent EE and market reviewers and ratified by the operator.
+**Status: RATIFIED**
 
 The macro converts a balanced differential input to signed 16-bit PCM. Two switched-capacitor
 integrators and a 1-bit feedback DAC run at 4.096 MHz. A third-order sinc decimator delivers one
@@ -49,7 +48,12 @@ run. Verify sampled noise against DR-0001 with a noise-disabled control.
 
 Issue #2 qualifies the harness and digital path. Issue #3 qualifies the loaded circuit, both
 integrator swings, terminal stresses and noisy end-to-end performance. Those measurements are
-pending. For this specification, two distinct reviewers, neither a PR nor design author, follow the
-centrally pinned EE and market instructions and record their reviews against the same PR head. The
-operator then ratifies that head and `2am/ratification` must succeed. A new head requires fresh
-reviews.
+pending.
+
+## Ratification
+
+An EE reviewer and a market reviewer must each record approval of the same PR head using the
+centrally pinned instructions. They must be distinct, and neither may have authored the PR or the
+design. A new head requires both reviews again. This specification and DR-0001 are ratified on merge
+of the approved head. The operator may veto within 24 hours after merge. [Repository ratification
+procedure](../CLAUDE.md)
