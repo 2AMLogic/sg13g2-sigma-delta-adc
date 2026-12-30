@@ -45,13 +45,13 @@ from dataclasses import dataclass, field
 # from, not a substitute for that statement.
 DEFAULT_TEMPERATURES_C: tuple[float, ...] = (-40.0, 27.0, 125.0)
 DEFAULT_SUPPLY_TOLERANCE: float = 0.10  # +/-10 %
-DEFAULT_NOMINAL_SUPPLY_V: float = 3.3   # draft nominal supply (README target table)
+DEFAULT_NOMINAL_SUPPLY_V: float = 1.2   # sg13_lv; the modulator supply is issue #1's call
 
 #: Device families in the order their ``.lib`` sections are included in the
 #: generated deck (see runner.compose_deck). The generic core sweeps only
 #: "mos" by default; a block adds families (and per-corner sections for them)
 #: as it needs them.
-FAMILIES: tuple[str, ...] = ("mos",)
+FAMILIES: tuple[str, ...] = ("mos", "cap")
 
 
 @dataclass(frozen=True)
@@ -64,16 +64,16 @@ class Corner:
     description: str = ""
 
 
-#: The classic five MOS corners. Section names match FAMILIES = ("mos",);
-#: most open PDKs use exactly these strings as their `.lib` section names --
-#: if this PDK's model library uses different ones, edit the tuples below
-#: rather than the surrounding mechanics.
+#: The classic five corners, SG13G2 section names, one per FAMILIES entry.
+#: MOS sections live in cornerMOSlv.lib and capacitor sections in cornerCAP.lib.
+#: ``ff`` / ``ss`` also skew the MIM capacitor (cap_bcs = low C, cap_wcs =
+#: high C); ``fs`` / ``sf`` leave it typical.
 CORNERS: dict[str, Corner] = {
-    "tt": Corner("tt", ("tt",), "typical NMOS / typical PMOS"),
-    "ff": Corner("ff", ("ff",), "fast NMOS / fast PMOS"),
-    "ss": Corner("ss", ("ss",), "slow NMOS / slow PMOS"),
-    "fs": Corner("fs", ("fs",), "fast NMOS / slow PMOS"),
-    "sf": Corner("sf", ("sf",), "slow NMOS / fast PMOS"),
+    "tt": Corner("tt", ("mos_tt", "cap_typ"), "typical MOS, typical MIM"),
+    "ff": Corner("ff", ("mos_ff", "cap_bcs"), "fast MOS, low-C MIM"),
+    "ss": Corner("ss", ("mos_ss", "cap_wcs"), "slow MOS, high-C MIM"),
+    "fs": Corner("fs", ("mos_fs", "cap_typ"), "fast NMOS / slow PMOS, typical MIM"),
+    "sf": Corner("sf", ("mos_sf", "cap_typ"), "slow NMOS / fast PMOS, typical MIM"),
 }
 
 CORNER_SETS: dict[str, tuple[str, ...]] = {
