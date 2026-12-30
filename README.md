@@ -12,7 +12,7 @@ It oversamples a differential analog input with a second-order switched-capacito
 
 ```
 Area (measured, post-layout): not yet measured
-Design stage: spec
+Design stage: schematic-sim
 ```
 
 <!-- The two fields above are correct as they stand for a repo where nothing is
@@ -31,16 +31,18 @@ Design stage: spec
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Specification phase.** The behavioral model checks the proposed loop and
-the digital regression checks the decimator RTL. Circuit qualification is
-tracked in issue #3.
+**Schematic simulation, nominal tuple only.** The transistor-level modulator
+runs closed-loop at TT, 27 °C, 1.20 V, and its recorded bits replay through the
+decimator RTL ([records](sim/modulator-nominal/records)). This is not
+qualification: PVT and rail sequencing (#9), noise and mismatch (#10), and SNDR,
+dynamic range and power (#11) are open.
 
-**What exists:** a `sinc³` decimator (`rtl/`) with a cocotb regression driven by an ideal modulator model (`verification/`), and an SG13G2 SPICE harness with a wiring smoke test (`sim/`).
+**What exists:** a second-order modulator netlist (`design/`), a `sinc³` decimator (`rtl/`) with a cocotb regression driven by an ideal modulator model (`verification/`), and an SG13G2 SPICE harness with a wiring smoke test (`sim/`).
 
 **Analog design**
 
 - **Modulator supply.** The design uses 1.2 V `sg13_lv` devices and `cap_cmim` sampling capacitors. Scaled integrator states fit the LV swing budget and the first-stage plates occupy an estimated 0.020 mm². [DR-0001](spec/decision-records/DR-0001-modulator-supply-and-ktc.md) compares switch drive, sampling noise and gate stress across the LV and HV domains.
-- **Sub-blocks.** Reuses [`sg13g2-opamp`](https://github.com/2AMLogic/sg13g2-opamp), [`sg13g2-comparator`](https://github.com/2AMLogic/sg13g2-comparator), and [`sg13g2-bandgap`](https://github.com/2AMLogic/sg13g2-bandgap) where their supply domain and GBW fit the chosen modulator rail.
+- **Sub-blocks.** The latch comes from [`sg13g2-comparator`](https://github.com/2AMLogic/sg13g2-comparator). The amplifiers are local: the loop needs about 93 dB of gain, more than [`sg13g2-opamp`](https://github.com/2AMLogic/sg13g2-opamp)'s two-stage OTA is built for. References and bias are ideal sources so far.
 - **Mixed-signal layout.** Waits for transient `SNDR` verification across thermal noise, clock jitter, and capacitor mismatch.
 
 ## Built agent-native
@@ -84,7 +86,7 @@ in this repo, and a new push to the PR starts the reviews over.
 ## Repo layout
 
 ```
-design/        schematics (xschem)
+design/        schematic netlist of the modulator
 flow/          synthesis + place-and-route (Yosys, OpenROAD)
 layout/        physical verification (DRC/LVS) + its tooling; artifact locations set by the adopted flow
 measurements/  silicon characterization (empty until tape-out)

@@ -8,6 +8,7 @@ sim-harness core (see `harness/README.md`), configured here for IHP SG13G2.
 | `pdk.json` | SG13G2 model libraries (`cornerMOSlv.lib`, `cornerCAP.lib`) and required OSDI binaries |
 | `toolchain.json` | Pinned IHP-Open-PDK `0.3.0`, ngspice ≥ 46 |
 | `smoke-switch-cap/` | Transient smoke: `sg13_lv_nmos` switch charging a `cap_cmim`, with its records |
+| `modulator-nominal/` | Nominal-tuple schematic smoke of the modulator, with its records |
 | `deckcheck.py` | 45-tuple deck-composition selftest (no PDK, no simulator) |
 | `tests/` | Harness tests against a fixture PDK (no PDK, no simulator) |
 
