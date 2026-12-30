@@ -16,7 +16,7 @@ import scorer
 R = model.RATIO
 FS_IN = 4.096e6
 FS_OUT = FS_IN / R            # 32 kS/s
-BAND_HZ = 8000.0              # draft signal bandwidth (README target table)
+BAND_HZ = 8000.0              # signal bandwidth (README target table)
 DISCARD = 16                  # start-up words dropped (filter needs 3)
 CAPTURE = 2048                # words scored
 TONE_BIN = 67                 # 1046.875 Hz, coherent in CAPTURE words

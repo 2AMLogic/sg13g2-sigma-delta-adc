@@ -11,6 +11,7 @@ Requires Icarus Verilog and Python 3.10–3.13 (cocotb 2.0.1 does not build on
 python3.12 -m venv .venv            # or: uv venv --python 3.12 .venv
 .venv/bin/pip install -r verification/requirements.txt   # or: uv pip install -p .venv/bin/python -r ...
 (cd sim && ../.venv/bin/python -m unittest discover -s tests -v && ../.venv/bin/python -m deckcheck)
+.venv/bin/python -m unittest discover -s verification -v
 (cd verification/decimator && ../../.venv/bin/python -m unittest test_scorer -v)
 .venv/bin/python verification/run.py
 ```
@@ -44,5 +45,11 @@ ideal: no `kT/C` noise, charge injection, OTA gain or slew, jitter or mismatch.
 They are not evidence for the ADC's `SNDR`/`ENOB` spec rows. Transistor-level
 performance is issue #3.
 
-The 8 kHz bandwidth is the draft signal bandwidth in the root README. That
-table's 16 kS/s output rate disagrees with `OSR = 128`; issue #1 decides it.
+## DR-0001 model replay
+
+The root-level tests check the status of both records and replay the
+[supply decision](../spec/decision-records/DR-0001-modulator-supply-and-ktc.md)
+against the [committed results](dr0001-model.json). This separate stimulus
+uses the decision's capacitor ratios, a −3 dBFS sine and the target spec's
+three-bin signal measurement. The test checks the ideal PCM convention and
+the RTL reference on the same bits. It requires only Python and NumPy.

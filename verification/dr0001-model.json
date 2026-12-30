@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "kind": "model-run",
+  "method": "DR-0001 ideal loop, 408 cases, 65536 clocks each. PCM at 1.08 V, 1 kHz, -3 dBFS, 1024 words discarded, 8192 scored. No device models or circuit noise.",
+  "status": "pass",
+  "measurements": [
+    {
+      "name": "max abs(x1) at -3 dBFS",
+      "unit": "D",
+      "value": 0.30024097,
+      "limits": {
+        "max": 0.6
+      },
+      "status": "pass"
+    },
+    {
+      "name": "max abs(x2) at -3 dBFS",
+      "unit": "D",
+      "value": 0.21674178,
+      "limits": {
+        "max": 0.6
+      },
+      "status": "pass"
+    },
+    {
+      "name": "max abs(x1) at 0 dBFS",
+      "unit": "D",
+      "value": 0.34528768,
+      "limits": {
+        "max": 0.6
+      },
+      "status": "pass"
+    },
+    {
+      "name": "max abs(x2) at 0 dBFS",
+      "unit": "D",
+      "value": 0.27119789,
+      "limits": {
+        "max": 0.6
+      },
+      "status": "pass"
+    },
+    {
+      "name": "max abs(x1) at +2.28 dBFS",
+      "unit": "D",
+      "value": 0.39136436,
+      "limits": {
+        "max": 0.6
+      },
+      "status": "pass"
+    },
+    {
+      "name": "max abs(x2) at +2.28 dBFS",
+      "unit": "D",
+      "value": 0.37757745,
+      "limits": {
+        "max": 0.6
+      },
+      "status": "pass"
+    }
+  ],
+  "pcm": {
+    "ideal_ties_even": {
+      "signal_v_rms": 0.1345105,
+      "residual_uv_rms": 3.67743,
+      "signal_to_residual_db": 91.26424
+    },
+    "rtl_reference": {
+      "signal_v_rms": 0.13451052,
+      "residual_uv_rms": 3.49457,
+      "signal_to_residual_db": 91.70724
+    }
+  },
+  "provenance": {
+    "input": {
+      "path": "verification/test_dr0001.py",
+      "content_hash": "sha256:0cde297f336561d8493252298b6a30736b09f1c08fa8e74386554711c9074232"
+    },
+    "dependencies": [
+      {
+        "path": "verification/decimator/model.py",
+        "content_hash": "sha256:a85b8c252837e343a3651b118258d304bfaee96c1e6f48c10841c1420f83bc80"
+      },
+      {
+        "path": "verification/decimator/scorer.py",
+        "content_hash": "sha256:9d7792a4e68dea5da1d39b9a5ddb79a2b4918e0573becc3877ffc832ca634a3b"
+      }
+    ],
+    "python": "3.12.3",
+    "numpy": "2.6.0",
+    "command": "python3 -B verification/test_dr0001.py"
+  }
+}

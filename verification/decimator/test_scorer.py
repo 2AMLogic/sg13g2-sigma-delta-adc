@@ -8,6 +8,18 @@ import scorer
 
 
 class KnownPower(unittest.TestCase):
+    def test_spec_counts_bins_next_to_dc_and_outside_tone(self):
+        n = np.arange(2048)
+        angle = 2 * np.pi * n / n.size
+        x = 2 * np.sin(64 * angle) + 0.1 * np.cos(angle) + 0.01 * np.sin(67 * angle)
+        signal, residual = scorer.band_powers(
+            x, 32000, 64, 8000, tone_width=1, dc_width=0
+        )
+        self.assertAlmostEqual(signal, 2.0)
+        # Hann leaves cosine amplitudes 1/2 and -1/4 at bins 1 and 2.
+        # Divide their mean square by the window power 3/8, omitting DC.
+        self.assertAlmostEqual(residual, 0.1**2 * 5 / 12 + 0.01**2 / 2)
+
     def test_sndr_of_tone_plus_known_spur(self):
         n = np.arange(2048)
         tone = np.sin(2 * np.pi * 67 * n / 2048)
