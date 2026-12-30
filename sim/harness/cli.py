@@ -60,6 +60,7 @@ from pathlib import Path
 from . import HARNESS_VERSION
 from . import toolchain as toolchain_mod
 from .corners import (
+    FAMILIES,
     Corner,
     CornerSelectionError,
     DuplicateArtifactError,
@@ -115,6 +116,16 @@ def _resolve_pdk() -> Pdk | None:
     except (PdkNotFound, PdkConfigError) as exc:
         print(str(exc), file=sys.stderr)
         return None
+
+
+def _pdk_inputs_ok(pdk: Pdk, corners: list[Corner]) -> bool:
+    """Libraries, sections and OSDI binaries present, checked before any sweep."""
+    problems = pdk.input_problems(FAMILIES, corners)
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    if problems:
+        print("PDK preflight failed; nothing was simulated.", file=sys.stderr)
+    return not problems
 
 
 def _select_corners(args: argparse.Namespace, tb) -> list[Corner] | None:
@@ -284,6 +295,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     if isinstance(pre, int):
         return pre
     ngspice, tc_summary = pre
+    if not _pdk_inputs_ok(pdk, corners):
+        return 1
 
     # Whether a record's raw logs and decks are committed is read before any
     # workspace, bundle or simulator exists, like the pins above: a malformed
@@ -498,6 +511,8 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     pre = _toolchain_preflight(pdk, args.allow_toolchain_drift, warn_on_override=True)
     if isinstance(pre, int):
         return pre
+    if not _pdk_inputs_ok(pdk, normal):
+        return 1
 
     sabotaged = sabotage(normal)
     temperatures = tb.temperatures_c

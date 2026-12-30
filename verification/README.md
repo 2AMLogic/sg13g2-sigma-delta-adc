@@ -1,3 +1,48 @@
 # verification
 
-cocotb testbenches. Recorded results are append-only evidence.
+cocotb + Icarus regression for `rtl/sinc3_decimator.v`. It needs no PDK.
+
+## Reproduce CI
+
+Requires Icarus Verilog and Python 3.10–3.13 (cocotb 2.0.1 does not build on
+3.14). From the repository root:
+
+```
+python3.12 -m venv .venv            # or: uv venv --python 3.12 .venv
+.venv/bin/pip install -r verification/requirements.txt   # or: uv pip install -p .venv/bin/python -r ...
+(cd sim && ../.venv/bin/python -m unittest discover -s tests -v && ../.venv/bin/python -m deckcheck)
+(cd verification/decimator && ../../.venv/bin/python -m unittest test_scorer -v)
+.venv/bin/python verification/run.py
+```
+
+`run.py` writes the spectral report to `verification/build/spectrum.json`.
+
+## What is checked
+
+- `decimator/model.py` is the reference: a direct FIR convolution with the
+  sinc³ impulse response, plus an ideal second-order modulator.
+- Every clock: `dout_valid` is high exactly after each 128th accepted bit,
+  including with idle cycles between bits.
+- DC steps (0, +0.5, −0.5 of full scale) match the reference codes.
+- All-ones and all-zeros overload saturate without wrapping and recover to an
+  in-range input within three output words.
+- A flipped bit or a missing word fails the comparison.
+
+## Spectral regression
+
+| Item | Value |
+|---|---|
+| Stimulus | 1046.875 Hz (bin 67), −6 dBFS, ideal second-order modulator at 4.096 MHz |
+| Output rate / bandwidth | 32 kS/s / 8 kHz |
+| Startup discard / capture | 16 / 2048 words |
+| Window | periodic Hann; tone ±3 bins and DC bins 0–3 excluded |
+| Clean SNDR bound | 94.35 ± 0.5 dB, the reference model's own score |
+| Injection check | −60 dB third harmonic at the modulator input; score within 0.3 dB of the value predicted from the clean score and the sinc³ droop |
+
+These numbers characterize the **behavioral** chain only. The modulator is
+ideal: no `kT/C` noise, charge injection, OTA gain or slew, jitter or mismatch.
+They are not evidence for the ADC's `SNDR`/`ENOB` spec rows. Transistor-level
+performance is issue #3.
+
+The 8 kHz bandwidth is the draft signal bandwidth in the root README. That
+table's 16 kS/s output rate disagrees with `OSR = 128`; issue #1 decides it.

@@ -1,0 +1,40 @@
+{
+  "name": "smoke-switch-cap",
+  "netlist": "switch-cap.spice",
+  "description": "Smoke: an sg13_lv_nmos switch charges a 20 um x 20 um cap_cmim to 0.3 V. Checks the harness-to-PDK wiring and the charge delivered, not an ADC specification.",
+  "claim": "After the switch turns on, the cap_cmim settles to vin within 1 mV and the charge delivered by the input source matches a 0.6 pF capacitor.",
+  "netlist_provenance": "schematic (harness smoke fixture, not a design netlist)",
+  "nominal_supply_v": 1.2,
+  "supply_tolerance": 0.0,
+  "temperatures_c": [27.0],
+  "corners": ["tt"],
+  "params": { "vin": 0.3 },
+  "analyses": [
+    "tran 10p 40n uic",
+    "meas tran v_end find v(out) at=40n",
+    "meas tran q_in integ i(vin) from=0 to=40n",
+    "meas tran t_half when v(out)=0.15 rise=1"
+  ],
+  "measure": {
+    "settle_err_v": "abs(v_end - 0.3)",
+    "charge_fc": "-q_in * 1e15",
+    "c_eff_ff": "-q_in / v_end * 1e15",
+    "t_half_ns": "t_half * 1e9"
+  },
+  "checks": {
+    "settle_err_v": { "max": 0.001, "description": "switch settled: |v(out) - vin| at 40 ns" },
+    "c_eff_ff": {
+      "min": 570,
+      "max": 630,
+      "description": "charge from vin / final voltage: 400 um2 x 1.5 fF/um2 = 600 fF, +/-5 % (narrower than the PDK's +/-10 % capacitor skew)"
+    },
+    "t_half_ns": { "min": 1.0, "max": 3.0, "description": "switch actually charges the capacitor after the 1 ns clock edge" }
+  },
+  "evidence": {
+    "notes": [
+      "Pass bounds: settle_err_v <= 0.001 V; 570 <= c_eff_ff <= 630; 1.0 <= t_half_ns <= 3.0. charge_fc is reported without a bound of its own.",
+      "Replay from sim/: python3 -m harness.cli run smoke-switch-cap --subset-reason \"wiring smoke: tt, 27 C, 1.2 V only\"",
+      "Subset: a wiring smoke at the nominal point. PVT section selection for all 45 tuples is checked without simulation by python3 -m deckcheck; modulator performance is issue #3."
+    ]
+  }
+}

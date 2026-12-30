@@ -70,6 +70,14 @@ This core deliberately does not know:
   block's evidence convention wants a specific layout (a toolchain-drift
   banner, a rendered per-axis sensitivity table, etc.).
 
+## SG13G2 configuration in this repo
+
+`corners.FAMILIES` is `("mos", "cap")`, each read from its own `.lib` file
+(`model_lib` / `cap_lib` in `sim/pdk.json`). `osdi_dir` / `osdi` name the
+binaries that the deck `pre_osdi`-loads. `run` and `selftest` check libraries,
+sections and binaries before any sweep. The version is read from `SOURCES` or
+`.fetched-version`. See `sim/README.md`.
+
 ## Result reconciliation
 
 `report.build_record()` requires a nonempty requested grid and exactly one

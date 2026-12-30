@@ -34,7 +34,9 @@ Design stage: spec
 **Just opened, specification phase.** Nothing is designed yet, nothing has been
 taped out, and nothing has been measured.
 
-**What does not exist yet:** no modulator schematic, no `sinc³` decimator RTL pin, no testbench, and no layout. `sim/harness/` has not run IHP SG13G2 models yet (issue #2).
+**What exists:** a `sinc³` decimator (`rtl/`) with a cocotb regression driven by an ideal modulator model (`verification/`), and an SG13G2 SPICE harness with a wiring smoke test (`sim/`).
+
+**What does not exist yet:** no modulator schematic, no modulator testbench, and no layout.
 
 **Not being built yet, and what it waits on:**
 
