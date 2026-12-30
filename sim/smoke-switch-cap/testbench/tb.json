@@ -32,6 +32,7 @@
   },
   "evidence": {
     "notes": [
+      "Pass bounds: settle_err_v <= 0.001 V; 570 <= c_eff_ff <= 630; 1.0 <= t_half_ns <= 3.0. charge_fc is reported without a bound of its own.",
       "Replay from sim/: python3 -m harness.cli run smoke-switch-cap --subset-reason \"wiring smoke: tt, 27 C, 1.2 V only\"",
       "Subset: a wiring smoke at the nominal point. PVT section selection for all 45 tuples is checked without simulation by python3 -m deckcheck; modulator performance is issue #3."
     ]
