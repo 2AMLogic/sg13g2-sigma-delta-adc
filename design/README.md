@@ -58,8 +58,10 @@ These are bench or netlist assumptions, not ratified values.
 - Bias: ideal 20 uA, 20 uA, 25 uA and 100 uA current sources; ideal cascode
   gate voltages VDD - 0.75 V (PMOS) and 0.6 V (NMOS). No bias generator is
   designed.
-- The reset pulse `rst` is supplied by the bench. The common-mode loops need
-  about 16 clocks in reset to converge before the first transfer is accurate.
+- The reset pulse `rst` is supplied by the bench. The switched-capacitor
+  common-mode loops take several clocks to converge from power-up: the sweeps
+  score transfers from clock 16, and the settling bench holds reset for 16
+  clocks.
 - Schematic only: no layout parasitics, noise or mismatch.
 
 ### Reused blocks

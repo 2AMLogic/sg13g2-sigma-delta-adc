@@ -1,0 +1,29 @@
+{
+ "record": "20261230-222418-b615a77",
+ "utc": "2026-12-30T22:24:18.551961+00:00",
+ "tuple": {
+  "mos": "mos_tt",
+  "mim": "cap_typ",
+  "res": "res_typ",
+  "temp_c": 27,
+  "vdda_v": 1.2,
+  "vddd_v": 1.2,
+  "fclk_hz": 4096000.0
+ },
+ "pdk": "IHP-Open-PDK 0.3.0 (ihp-sg13g2)",
+ "simulator_local": "ngspice-47 : Circuit level simulation program",
+ "simulator_fleet": [
+  "47"
+ ],
+ "batch_jobs": {
+  "short": "klt-sim-2fa5b2503c6e",
+  "k25": "klt-sim-2c47f233dbf0",
+  "k50": "klt-sim-93391307d599",
+  "k65": "klt-sim-eef3ba55d2ab"
+ },
+ "netlist_sha256": "8a1888455076ce9a16834bec4badf827524a6fc542860b2eecfa61efefa13983",
+ "netlist_generator_sha256": "3279208eda4df26e556fa7b16a039abdf51c7cacc3015f0f7e30231cc0febb9d",
+ "rtl_sha256": "edad4c6f9afcec2d6bd0fe0c834fd9b693f42a82028a1183b770676e63687164",
+ "rtl_commit": "6bf95bb",
+ "base_commit": "b615a77"
+}

@@ -9,7 +9,7 @@ VDDA = VDDD = 1.20 V, 4.096 MHz. Records are append-only:
 |---|---|---|
 | `settle` | `testbench/benches.py` | Loop with a 1 us source clock and a forced DAC sequence: acquisition, settling, finite-gain and transfer errors |
 | `clock` | `testbench/benches.py` | Full modulator at 4.096 MHz: non-overlap at the switch gates |
-| `static` | `testbench/benches.py` | DC gain of the amplifier against differential output, for the linear range |
+| `static` | `testbench/benches.py` | DC gain of the amplifier against differential output, for the linear range. A DC sweep with ideal continuous CMFB, not the switched loop |
 | `dc_*`, `sin8k_*`, `sin1k_*_s0..s7` | `testbench/decks.py` | Full modulator: DC at +/-0.25, 0.50, 0.65 D; 8 kHz sines; one 1 kHz period per amplitude as eight 45-degree segments, each run from reset |
 
 The 1 kHz period is segmented because one run does not fit the fleet's one-hour
@@ -39,7 +39,7 @@ for r in short k25 k50 k65; do
     --report-out $r.report.json
 done
 
-python3 <testbench>/make_record.py $W/bench $W/sweep
+python3 <this testbench dir>/make_record.py $W/bench $W/sweep
 ```
 
 `bench` decks read `$PDK_ROOT`, which must hold `ihp-sg13g2/`. The settling

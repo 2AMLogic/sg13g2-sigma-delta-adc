@@ -137,6 +137,7 @@ def main(bench, sweep):
     for name in ("settle", "clock", "static"):
         shutil.copy(bench / f"{name}.spice", out / f"{name}.spice")
         gz(bench / f"{name}.log", out / f"{name}.log.gz")
+    gz(bench / "clock.txt", out / "clock.txt.gz")
     gz(bench / "static.txt", out / "static.txt.gz")
     jobs, engines = {}, set()
     for req in REQUESTS:
