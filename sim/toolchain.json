@@ -1,0 +1,13 @@
+{
+  "_comment": [
+    "Checked before any run or selftest (sim/harness/toolchain.py).",
+    "pdk_version: IHP-Open-PDK release v0.3.0, commit",
+    "5cccb161f7492697cfa52eb14dc03beb00bdca9e, read from the install's",
+    "SOURCES or .fetched-version marker.",
+    "ngspice_min_major: 46 is the oldest major confirmed to load these OSDI",
+    "models (2AMLogic/sg13g2-sar-adc sim/toolchain.json)."
+  ],
+  "pdk_version": "0.3.0",
+  "ngspice_min_major": 46,
+  "python_min": "3.10"
+}

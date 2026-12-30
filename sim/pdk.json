@@ -1,0 +1,15 @@
+{
+  "_comment": [
+    "IHP SG13G2, sg13_lv 1.2 V devices and the cap_cmim MIM capacitor.",
+    "Paths are relative to the variant directory. psp103 / psp103_nqs back the",
+    "MOS model cards; no configured model needs r3_cmc or mosvar.",
+    "Resolution order: see sim/harness/pdk.py ($SG13G2_PDK_PATH, $PDK_ROOT/$PDK,",
+    "sim/pdk.local.json, this file, built-in search roots)."
+  ],
+  "name": "sg13g2",
+  "default_variant": "ihp-sg13g2",
+  "model_lib": "libs.tech/ngspice/models/cornerMOSlv.lib",
+  "cap_lib": "libs.tech/ngspice/models/cornerCAP.lib",
+  "osdi_dir": "libs.tech/ngspice/osdi",
+  "osdi": ["psp103.osdi", "psp103_nqs.osdi"]
+}

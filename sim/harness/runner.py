@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from collections.abc import Callable
 
-from .corners import PvtPoint, check_unique_artifact_ids
+from .corners import FAMILIES, PvtPoint, check_unique_artifact_ids
 from .pdk import Pdk
 from .testbench import (
     _reserved_param_message,
@@ -59,6 +59,10 @@ _ERROR_RE = re.compile(
 # explicit `quit N` in the control block exits N. Only 0 is success; there is
 # no documented benign nonzero exit, so none is whitelisted.
 ACCEPTED_EXIT_CODES = frozenset({0})
+
+# An OSDI model that did not load only draws this *warning*: ngspice drops the
+# device and still exits 0 with a full set of measurements.
+_IGNORED_MODEL_RE = re.compile(r"^.*Unknown model type \S+ - ignored.*$", re.MULTILINE)
 
 ExtraSubckts = Callable[[Pdk], list[str]]
 
@@ -132,6 +136,24 @@ def compose_deck(
         f"* corner={point.corner.name} ({point.corner.description})",
         f"* temp={point.temp_c} C  vdd={point.vdd} V  pdk={pdk.variant}@{pdk.version}",
         "",
+        f"* ---- {pdk.name} models -----------------------------------------------",
+    ]
+    if pdk.design_include is not None:
+        lines.append(f'.include "{absolute_path(pdk.design_include)}"')
+    if len(point.corner.sections) != len(FAMILIES):
+        raise ValueError(
+            f"corner {point.corner.name!r}: expected one section per family {FAMILIES!r}"
+        )
+    for family, section in zip(FAMILIES, point.corner.sections):
+        lines.append(f'.lib "{absolute_path(pdk.lib_for(family))}" {section}')
+
+    if extra_subckts is not None:
+        lines += ["", *extra_subckts(pdk)]
+
+    # After the corner libraries on purpose: SG13G2's sections carry .param
+    # lines of their own. Still ahead of the fragment include.
+    lines += [
+        "",
         "* ---- PVT parameters -------------------------------------------------",
         f".param vdd_nom={tb.nominal_supply_v!r}",
         f".param vdd_val={point.vdd!r}",
@@ -139,15 +161,6 @@ def compose_deck(
     ]
     for key, value in tb.params.items():
         lines.append(f".param {key}={value}")
-
-    lines += ["", f"* ---- {pdk.name} models -----------------------------------------------"]
-    if pdk.design_include is not None:
-        lines.append(f'.include "{absolute_path(pdk.design_include)}"')
-    for section in point.corner.sections:
-        lines.append(f'.lib "{absolute_path(pdk.model_lib)}" {section}')
-
-    if extra_subckts is not None:
-        lines += ["", *extra_subckts(pdk)]
 
     lines += [
         "",
@@ -168,6 +181,11 @@ def compose_deck(
     ]
     if num_threads:
         lines.append(f"set num_threads={num_threads}")
+    for osdi in pdk.osdi_paths:
+        path = str(absolute_path(osdi))
+        if any(ch.isspace() for ch in path):
+            raise ValueError(f"pre_osdi takes an unquoted path without whitespace: {path}")
+        lines.append(f"pre_osdi {path}")  # loaded before elaboration
     lines += [f"  {analysis}" for analysis in tb.analyses]
     for name, expr in tb.measure.items():
         lines.append(f"  let m_{name} = {expr}")
@@ -329,6 +347,9 @@ def run_point(
     first_error = next(
         (line.strip() for line in output.splitlines() if _ERROR_RE.match(line)), ""
     )
+    ignored = _IGNORED_MODEL_RE.search(output)
+    if ignored and not first_error:
+        first_error = ignored.group(0).strip()
     bad_exit = returncode not in ACCEPTED_EXIT_CODES
     # float() accepts overflow such as "1e999" -> inf; a nonfinite measurement
     # is never a result. Kept in `measurements` (and the raw log) for debugging.
