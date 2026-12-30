@@ -14,14 +14,19 @@ _BOX = np.ones(RATIO, dtype=np.int64)
 TAPS = np.convolve(np.convolve(_BOX, _BOX), _BOX)  # 382 taps, sum RATIO**3
 
 
-def reference_codes(bits) -> np.ndarray:
-    """Expected PCM words for a bitstream applied from reset (history of 0)."""
+def sampled_codes(bits, delay: int) -> np.ndarray:
+    """Unrounded bipolar PCM values from the FIR, with zero bit history."""
     x = np.asarray(bits, dtype=np.int64)
     words = x.size // RATIO
-    full = np.concatenate([np.zeros(DELAY, dtype=np.int64), np.convolve(x, TAPS)])
+    full = np.concatenate([np.zeros(delay, dtype=np.int64), np.convolve(x, TAPS)])
     unipolar = full[RATIO * np.arange(1, words + 1) - 1]
     scale = RATIO**3 // 2  # 2**20 <-> full scale
-    codes = np.floor((unipolar - scale) * 32768 / scale + 0.5).astype(np.int64)
+    return (unipolar - scale) * 32768 / scale
+
+
+def reference_codes(bits) -> np.ndarray:
+    """Expected PCM words for the registered RTL, rounding ties upward."""
+    codes = np.floor(sampled_codes(bits, DELAY) + 0.5).astype(np.int64)
     return np.clip(codes, -32768, 32767)
 
 

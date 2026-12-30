@@ -16,16 +16,20 @@ word every 128 clocks. The targets below apply to the complete signal path.
 | Input range | v = VINP − VINN, with VINP/N = VCM ± v/2. Define 0 dBFS as a sine with peak **A = 0.50 D = 0.25 VDDA**. Nominally v ranges from −0.300 to +0.300 V (0.600 Vpp differential, 0.212 V RMS sine). Each input pin moves between 0.450 and 0.750 V. A ranges from 0.270 to 0.330 V over supply. |
 | Overload before integrator clipping | Each stage must remain in its characterized linear range through 0.65 D peak at every PVT point. This gives at least 20 log₁₀(0.65/0.50) = **2.28 dB** above rated full scale. At 1.08 V, test through 0.351 V differential peak, including both polarities. Monitor each OTA output through acquisition, transfer and startup. |
 | Rates | Signal band 0–8 kHz, modulator clock 4.096 MHz. Bandwidth-defined OSR = 4.096 MHz / (2 × 8 kHz) = **256**. Decimation factor R = 128 yields **32 kS/s**, output Nyquist frequency 16 kHz. |
-| PCM scale | Map bit 1 to +1 and bit 0 to −1. Normalize the sinc³ to unity DC gain and round and saturate to signed 16 bits. A normalized mean of +0.5 gives code +16384. This scale leaves room to observe overload above the analog 0 dBFS point. |
+| PCM scale | Map bit 1 to +1 and bit 0 to −1. Normalize the sinc³ to unity DC gain, multiply by 32768, round to nearest with ties upward and saturate to signed 16 bits. A normalized mean of +0.5 gives code +16384. This scale leaves room to observe overload above the analog 0 dBFS point. |
 
-The README draft uses 128 as “OSR” and gives 16 kS/s. We retain the clock, band and factor of 128.
-The 16 kS/s figure is the minimum Nyquist sampling rate for the signal band. The draft stretch OSR
-of 256 is already achieved under the bandwidth definition. Use a third-order CIC with differential
-delay M = 1 at the word rate and magnitude `|sin(πRf/f_s)/(R sin(πf/f_s))|³`. Its gain is −0.042 dB
-at 1 kHz and −2.736 dB at 8 kHz. The delivered band includes that droop. [README draft
-targets](../README.md)
+The original draft in issue #1 called 128 the OSR and listed 16 kS/s. We retain the clock, band
+and factor of 128. The 16 kS/s figure is the minimum Nyquist sampling rate for the signal band.
+The draft stretch OSR of 256 follows directly from the bandwidth definition. The third-order CIC
+uses differential delay M = 1 at the word rate and magnitude `|sin(πRf/f_s)/(R sin(πf/f_s))|³`.
+Its gain is −0.042 dB at 1 kHz and −2.736 dB at 8 kHz. The delivered band includes that droop.
+The [decimator interface](../rtl/README.md) defines the word timing and valid strobe.
 
 ## Performance and acceptance
+
+The Target column sets the acceptance limits. Stretch figures are future goals outside this
+ratification and the sizing in DR-0001. The sampling budget supports the 74 dB SNDR and 78 dB
+dynamic range targets. The stretch figures require a separate noise and distortion budget.
 
 | Quantity | Target | Stretch | Measurement |
 |---|---:|---:|---|
@@ -46,9 +50,9 @@ fundamental bin and its two neighbors as signal and count every other in-band bi
 harmonics and aliases, in the denominator. Retain all in-band bins for the quiet-input dynamic-range
 run. Verify sampled noise against DR-0001 with a noise-disabled control.
 
-Issue #2 qualifies the harness and digital path. Issue #3 qualifies the loaded circuit, both
-integrator swings, terminal stresses and noisy end-to-end performance. Those measurements are
-pending.
+Issue #2 covers the harness and the [digital regression](../verification/README.md). Issue #3
+covers the loaded circuit, both integrator swings, terminal stresses, noisy end-to-end performance
+and combined active power. The area target requires a post-layout measurement.
 
 ## Ratification
 

@@ -41,6 +41,12 @@ ratios b = a = 1/8 and stage 2 interstage and DAC ratios c = 1/2 and d = 1/8. Wi
 initially zero, at each clock take y = +1 if x2 ≥ 0 and −1 otherwise. Both updates use the old
 states.
 
+To replay the sweep and PCM checks, install NumPy as listed in
+[`verification/requirements.txt`](../../verification/requirements.txt) and run
+`python3 -B verification/test_dr0001.py` from the repository root. The [testbench](../../verification/test_dr0001.py)
+checks the [model record](../../verification/dr0001-model.json), including the SHA-256 hashes of
+the testbench, FIR reference and scorer.
+
 ```text
 x1_next = x1 + b*u  − a*y
 x2_next = x2 + c*x1 − d*y
@@ -70,12 +76,14 @@ target. The circuit test must sweep intermediate amplitudes, DC levels and in-ba
 and mismatch. Check both pins of both OTAs for linear charge transfer, settled steps and common-mode
 control. The actual clipping threshold depends on the loaded OTAs and switch timing.
 
-For a digital cross-check, use the nominal loop, a −3 dBFS 1 kHz sine starting at zero and the same
-input quantization. Reset all CIC states to zero, strobe after every 128th bit and round to the
-nearest signed PCM code (ties to even). Discard 1,024 words and score the next 8,192 per the target
-specification. At 1.08 V this gives 0.13451 V RMS fundamental and 3.68 µV RMS in-band residual
-(91.26 dB) with only ideal loop quantization and PCM rounding. Circuit SNDR requires the noise and
-distortion tests below.
+For the PCM cross-check, use the nominal loop, a −3 dBFS 1 kHz sine starting at zero and the same
+input quantization. Discard 1,024 words and score the next 8,192 per the target specification.
+The original ideal calculation resets all CIC states to zero, strobes after every 128th bit with
+no pipeline delay and rounds ties to even. At 1.08 V this gives 0.13451 V RMS fundamental and
+3.68 µV RMS in-band residual (91.26 dB). The [RTL reference](../../verification/decimator/model.py)
+uses two clocks of delay and rounds ties upward. On the same bits it gives 0.13451 V RMS fundamental
+and 3.49 µV RMS residual (91.71 dB). Both results include only ideal loop quantization and PCM
+rounding. Circuit SNDR requires the noise and distortion tests below.
 
 ## Sampling capacitors
 
@@ -116,6 +124,19 @@ Transfer-phase and OTA noise, second-stage sampling, reference noise, jitter, qu
 rounding and distortion share the remainder. Qualify the allocation by enabling the first-stage
 sampled sources alone, measuring in-band PCM variance, then running the complete noisy converter at
 the actual signal gain.
+
+The 84 dB SNDR and 86 dB dynamic range stretch goals would allow only **8.49 µV** and **9.52 µV**
+RMS respectively at 1.08 V, using the same signal levels and gain. Both allowances fall below
+the conservative 11.43 µV sampling bound. Even with a tighter white-noise estimate of 7.34 µV
+through 8 kHz, the remaining uncorrelated allowances would be about 4.26 µV and 6.06 µV RMS.
+These goals need a new allocation for all noise and distortion sources. This decision sizes the
+plates for the 74/78 dB targets.
+
+To reproduce the tighter estimate, integrate the squared sinc³ magnitude over the input Nyquist
+band, retaining all frequencies that fold into ±8 kHz at 32 kS/s. With f in Hz, the variance
+factor is the integral of |H(f)|² from −2.048 to +2.048 MHz where
+|f − 32000 × round(f/32000)| ≤ 8000, divided by 4.096 MHz. This yields 0.003229. Multiplying
+F k T / C by that factor and taking the square root gives 7.34 µV at C = 1.35 pF.
 
 ## Switch acquisition and OTA settling
 

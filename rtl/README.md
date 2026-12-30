@@ -27,5 +27,5 @@ integrators give two bits of delay.
 transient; the fourth word after the change depends only on the new input. This
 also covers recovery from overload and the start-up after reset.
 
-The converter's clock, ratio and output rate are decided in issue #1. This
-block fixes the ratio at 128.
+The [target specification](../spec/target-spec.md) defines the clock, ratio
+and output rate.

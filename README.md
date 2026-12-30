@@ -31,16 +31,15 @@ Design stage: spec
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Just opened, specification phase.** Nothing is designed yet, nothing has been
-taped out, and nothing has been measured.
+**Specification phase.** The behavioral model checks the proposed loop and
+the digital regression checks the decimator RTL. Circuit qualification is
+tracked in issue #3.
 
 **What exists:** a `sinc³` decimator (`rtl/`) with a cocotb regression driven by an ideal modulator model (`verification/`), and an SG13G2 SPICE harness with a wiring smoke test (`sim/`).
 
-**What does not exist yet:** no modulator schematic, no modulator testbench, and no layout.
+**Analog design**
 
-**Not being built yet, and what it waits on:**
-
-- **Analog modulator supply domain (`1.2 V` LV vs `3.3 V` HV).** `gf180-sigma-delta-adc` runs its switched-capacitor integrators at 3.3 V with 2.0 fF/µm² MIM capacitors, while SG13G2 offers 1.2 V `sg13_lv` and 3.3 V `sg13_hv` CMOS alongside 1.5 fF/µm² `cap_cmim`. Issue #1 weighs `kT/C` sampling capacitor area against signal swing, switch bootstrapping, and HV gate-stress limits.
+- **Modulator supply.** The design uses 1.2 V `sg13_lv` devices and `cap_cmim` sampling capacitors. Scaled integrator states fit the LV swing budget and the first-stage plates occupy an estimated 0.020 mm². [DR-0001](spec/decision-records/DR-0001-modulator-supply-and-ktc.md) compares switch drive, sampling noise and gate stress across the LV and HV domains.
 - **Sub-blocks.** Reuses [`sg13g2-opamp`](https://github.com/2AMLogic/sg13g2-opamp), [`sg13g2-comparator`](https://github.com/2AMLogic/sg13g2-comparator), and [`sg13g2-bandgap`](https://github.com/2AMLogic/sg13g2-bandgap) where their supply domain and GBW fit the chosen modulator rail.
 - **Mixed-signal layout.** Waits for transient `SNDR` verification across thermal noise, clock jitter, and capacitor mismatch.
 
@@ -55,17 +54,23 @@ result. Where the agents hit friction with the open-source tooling — most ofte
 filed as a public issue against the tool itself, so the fix benefits everyone
 using IHP SG13G2, not just this repo.
 
-## Target specification (DRAFT — engineering to ratify, see issue #1)
+## Target specification (ratified on merge, issue #1)
+
+The [full specification](spec/target-spec.md) defines the interface, corners
+and acceptance tests. The Target column sets the acceptance limits. Stretch
+figures are future goals outside the current sizing decision.
 
 | Parameter | Target | Stretch |
 |---|---|---|
-| Supplies (`VDDA` modulator / `VDDD` decimator) | OPEN. `VDDD`: 1.2 V ± 10 % (`sg13g2_stdcell`); `VDDA`: 3.0–3.3 V `sg13_hv` vs 1.2 V `sg13_lv` decided in issue #1 | — |
-| Modulator clock (`f_s`) & oversampling ratio (`OSR`) | `f_s = 4.096 MHz`, `OSR = 128` (`16 kS/s` Nyquist output rate, `8 kHz` signal bandwidth) | `OSR = 256` |
-| Peak `SNDR` / `ENOB` (`f_in = 1 kHz`, `-3 dBFS`, `8 kHz` BW) | `SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`) across PVT including `kT/C` thermal noise | `SNDR ≥ 84 dB` (`13.7 bits`) |
+| Supplies (`VDDA` modulator / `VDDD` decimator) | 1.20 V nominal, 1.08–1.32 V each, common ground. `sg13_lv` analog devices and `sg13g2_stdcell` digital logic | — |
+| References and common mode | `VREFP = 0.75 VDDA`, `VREFN = 0.25 VDDA`, `VCM = 0.50 VDDA` | — |
+| Differential full-scale input range | Sine peak ±0.25 VDDA, nominally ±0.300 V (0.600 Vpp). At least 2.28 dB overload margin before integrator clipping | — |
+| Modulator clock (`f_s`) & oversampling ratio (`OSR`) | 4.096 MHz, 0–8 kHz band, bandwidth OSR 256. Decimate by 128 for 32 kS/s | — |
+| PCM output | Signed 16-bit words, unity DC gain, +16384 at positive full-scale input. Sinc³ gain at 8 kHz is −2.736 dB | — |
+| In-band `SNDR` / `ENOB` (1 kHz, −3 dBFS, 8 kHz BW) | `SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`) across PVT including `kT/C` thermal noise | `SNDR ≥ 84 dB` (`13.7 bits`) |
 | Dynamic range (`8 kHz` BW) | ≥ 78 dB | ≥ 86 dB |
-| Differential full-scale input range | OPEN. Scaled to the chosen `VDDA` reference rails with ≥ 2 dB overload margin before integrator clipping | — |
-| Total active power (modulator + `sinc³` decimator, `tt`, 27 °C) | ≤ 3.5 mW | ≤ 2.0 mW |
-| Macro area (modulator `cap_cmim` array + routed `sinc³` decimator) | ≤ 0.45 mm² (accounting for SG13G2 1.5 fF/µm² MIM density) | ≤ 0.28 mm² |
+| Total active power (modulator, references, clocks and decimator, TT, 27 °C, nominal rails) | ≤ 3.5 mW | ≤ 2.0 mW |
+| Area | ≤ 0.45 mm² for the complete routed macro | ≤ 0.28 mm² |
 
 Issue #1 takes this target spec through review. A separate EE reviewer and a
 separate market reviewer, neither the author of the PR or of the design, read
@@ -85,7 +90,7 @@ measurements/  silicon characterization (empty until tape-out)
 rtl/           Verilog sources
 sim/           analog testbenches + PVT corner results
 spec/          ratified spec + decision records
-verification/  cocotb testbenches
+verification/  behavioral model checks and cocotb testbenches
 ```
 
 ## License
