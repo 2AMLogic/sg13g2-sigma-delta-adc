@@ -1,8 +1,10 @@
 # DR-0001 — Modulator supply, swing and sampling-noise budget
 
-**Status: RATIFIED**
+**Status: proposed**
 
-This decision is ratified on merge with the [target specification](../target-spec.md#ratification).
+This record states design inputs and sizing assumptions, including the ±1% capacitor-ratio envelope.
+Merging it does not ratify them. The [target specification](../target-spec.md#ratification) lists the
+evidence still needed.
 
 ## Supply decision
 

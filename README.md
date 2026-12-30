@@ -54,23 +54,24 @@ result. Where the agents hit friction with the open-source tooling — most ofte
 filed as a public issue against the tool itself, so the fix benefits everyone
 using IHP SG13G2, not just this repo.
 
-## Target specification (ratified on merge, issue #1)
+## Target specification (partially ratified on merge, issue #1)
 
 The [full specification](spec/target-spec.md) defines the interface, corners
-and acceptance tests. The Target column sets the acceptance limits. Stretch
-figures are future goals outside the current sizing decision.
+and acceptance tests. Only rows marked Ratified are ratified. Proposed rows are
+design inputs awaiting circuit or layout evidence. Stretch figures are future
+goals outside the current sizing decision.
 
-| Parameter | Target | Stretch |
-|---|---|---|
-| Supplies (`VDDA` modulator / `VDDD` decimator) | 1.20 V nominal, 1.08–1.32 V each, common ground. `sg13_lv` analog devices and `sg13g2_stdcell` digital logic | — |
-| References and common mode | `VREFP = 0.75 VDDA`, `VREFN = 0.25 VDDA`, `VCM = 0.50 VDDA` | — |
-| Differential full-scale input range | Sine peak ±0.25 VDDA, nominally ±0.300 V (0.600 Vpp). At least 2.28 dB overload margin before integrator clipping | — |
-| Modulator clock (`f_s`) & oversampling ratio (`OSR`) | 4.096 MHz, 0–8 kHz band, bandwidth OSR 256. Decimate by 128 for 32 kS/s | — |
-| PCM output | Signed 16-bit words, unity DC gain, +16384 at positive full-scale input. Sinc³ gain at 8 kHz is −2.736 dB | — |
-| In-band `SNDR` / `ENOB` (1 kHz, −3 dBFS, 8 kHz BW) | `SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`) across PVT including `kT/C` thermal noise | `SNDR ≥ 84 dB` (`13.7 bits`) |
-| Dynamic range (`8 kHz` BW) | ≥ 78 dB | ≥ 86 dB |
-| Total active power (modulator, references, clocks and decimator, TT, 27 °C, nominal rails) | ≤ 3.5 mW | ≤ 2.0 mW |
-| Area | ≤ 0.45 mm² for the complete routed macro | ≤ 0.28 mm² |
+| Parameter | Target | Stretch | Status |
+|---|---|---|---|
+| Supplies (`VDDA` modulator / `VDDD` decimator) | 1.20 V nominal, 1.08–1.32 V each, common ground. `sg13_lv` analog devices and `sg13g2_stdcell` digital logic | — | Proposed |
+| References and common mode | `VREFP = 0.75 VDDA`, `VREFN = 0.25 VDDA`, `VCM = 0.50 VDDA` | — | Proposed |
+| Differential full-scale input range | Sine peak ±0.25 VDDA, nominally ±0.300 V (0.600 Vpp). At least 2.28 dB overload margin before integrator clipping | — | Proposed |
+| Modulator clock (`f_s`) & oversampling ratio (`OSR`) | 4.096 MHz, 0–8 kHz band, bandwidth OSR 256. Decimate by 128 for 32 kS/s | — | Ratified |
+| PCM output | Signed 16-bit words, unity DC gain, +16384 at positive full-scale input. Sinc³ gain at 8 kHz is −2.736 dB | — | Ratified |
+| In-band `SNDR` / `ENOB` (1 kHz, −3 dBFS, 8 kHz BW) | `SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`) across PVT including `kT/C` thermal noise | `SNDR ≥ 84 dB` (`13.7 bits`) | Proposed |
+| Dynamic range (`8 kHz` BW) | ≥ 78 dB | ≥ 86 dB | Proposed |
+| Total active power (modulator, references, clocks and decimator, TT, 27 °C, nominal rails) | ≤ 3.5 mW | ≤ 2.0 mW | Proposed |
+| Area | ≤ 0.45 mm² for the complete routed macro | ≤ 0.28 mm² | Proposed |
 
 Issue #1 takes this target spec through review. A separate EE reviewer and a
 separate market reviewer, neither the author of the PR or of the design, read
