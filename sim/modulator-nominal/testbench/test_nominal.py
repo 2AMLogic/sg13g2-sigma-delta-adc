@@ -10,6 +10,7 @@ import numpy as np
 import analyze_benches
 import analyze_settle
 import analyze_sweeps
+import benches
 import decks
 import evidence
 import loaded
@@ -144,6 +145,22 @@ class NominalEvidence(unittest.TestCase):
             (unit/"clock.txt").write_text("stale output")
             with self.assertRaisesRegex(ValueError, "run-time digest"):
                 evidence.verify_unit(unit, digest, batch, batch=True)
+
+    def test_smaller_sweep_transfer_needs_its_own_stopped_measurement(self):
+        row = dict(clock=82, step_v=-92.51e-6, y=1, previous_y=1)
+        sweeps = {"sin1k_65": {"int2_smallest_all": row}}
+        dc = dict(case="stop_p25", clock=25, stage=2, step_v=-1.85e-3, y=1, previous_y=-1)
+        gap, = make_record.uncovered_transfers(sweeps, [dc])
+        self.assertEqual((gap["stage"], gap["stop"]), (2, "stop_sin1k_65_82"))
+        matching = dict(row, case="stop_sin1k_65_82", stage=2, step_v=-92.57e-6)
+        self.assertEqual(make_record.uncovered_transfers(sweeps, [dc, matching]), [])
+        for change in (dict(previous_y=-1), dict(step_v=-95e-6), dict(stage=1)):
+            self.assertEqual(len(make_record.uncovered_transfers(
+                sweeps, [dc, dict(matching, **change)])), 1, change)
+
+    def test_forced_bench_keeps_the_comparator_load(self):
+        self.assertIn("XCMP o2p o2n p1 ibcmp latch latchb vdd 0 comparator",
+                      benches.settle_deck())
 
     def test_stopped_sine_preserves_source_phase_and_clock_history(self):
         name = "stop_sin1k_65_82"

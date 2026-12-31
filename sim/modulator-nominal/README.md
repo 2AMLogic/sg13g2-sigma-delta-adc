@@ -11,7 +11,7 @@ The current exploratory range and reversal results need tighter confirmation and
 | Bench | Measurement |
 |---|---|
 | `clock` | Non-overlap at the driven switch gates and time-integrated VDD current |
-| `settle` | Full-step acquisition and forced large-signal transfers with a 400 ns reference in the same phase |
+| `settle` | Full-step acquisition and forced large-signal transfers with a 400 ns reference in the same phase, with the physical comparator loading stage two |
 | `stop_{p,m}{25,31}` | Full modulator with its physical latch and ±0.65 D DC input. Only the final phase 2 is extended, on the indicated zero-based clock |
 | `range_{p,m}` | Monotonic walk from reset with ±0.65 D input, opposite DAC polarity, both stages loaded, switched CMFB and the physical comparator on stage two |
 | `static`, `static2` | Diagnostic DC gain of each amplifier with continuous common-mode feedback |
@@ -54,6 +54,10 @@ allocations) and ±50 mV of common-mode error. For the overload sweeps it
 compares the entire startup and running waveforms against that range, and
 checks the largest loaded transfer residual against 70 ppm of a full step.
 The individual 10 and 50 ppm OTA limits still use the demanded step.
+A full record also takes the smallest demand of each stage over all sweeps.
+Unless a stopped transfer is at least that small, or replays that case and clock
+with the same DAC history and held demand, the stage's component results are
+incomplete.
 
 ## Run and record
 

@@ -31,6 +31,34 @@ def gz(src, dst):
     dst.write_bytes(gzip.compress(src.read_bytes(), mtime=0))
 
 
+# A sweep's held demand and its stopped replay use different solver tolerances.
+DEMAND_MATCH = 0.01
+
+
+def uncovered_transfers(sweeps, stops):
+    """Smallest sweep transfers that no stopped measurement reaches.
+
+    For each stage, take the smallest demand over all sweeps. It is covered by
+    a stop with a demand no larger, or by the stop of that same case and clock
+    with matching DAC history and held demand.
+    """
+    out = []
+    for stage in (1, 2):
+        found = [(abs(r[key]["step_v"]), name, r[key]) for name, r in sweeps.items()
+                 if (key := f"int{stage}_smallest_all") in r]
+        if not found:
+            continue
+        demand, name, row = min(found, key=lambda item: item[:2])
+        measured = [s for s in stops if s["stage"] == stage]
+        same = any(s["case"] == f"stop_{name}_{row['clock']}" and s["clock"] == row["clock"]
+                   and s["y"] == row["y"] and s["previous_y"] == row["previous_y"]
+                   and abs(s["step_v"] - row["step_v"]) <= DEMAND_MATCH * demand
+                   for s in measured)
+        if not same and not any(abs(s["step_v"]) <= demand for s in measured):
+            out.append(dict(stage=stage, stop=f"stop_{name}_{row['clock']}", **row))
+    return out
+
+
 def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
     """The human-readable record with pass/fail against the nominal bounds."""
     top = lambda key: max(r[key] for r in sweeps.values())
@@ -47,8 +75,10 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
                  f"{acq['ppm']:.2f} ppm", ok(acq["ppm"] <= 10)))
     missing = prov.get("unmeasured_benches", [])
     missing_stops = set(missing).intersection(loaded.STOPS)
-    def component_grade(passed):
-        return "incomplete" if missing_stops and passed else ok(passed)
+    uncovered = uncovered_transfers(sweeps, stops)
+    def component_grade(passed, stage=None):
+        open_stage = any(stage in (None, u["stage"]) for u in uncovered)
+        return "incomplete" if (missing_stops or open_stage) and passed else ok(passed)
     directions = {r["y"] for r in stops if r["dac_reversal"]}
     rows.append(("Nominal-clock DAC reversals", "both polarities",
                  ", ".join(f"{v:+d}" for v in sorted(directions)) or "unmeasured",
@@ -56,10 +86,14 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
     for s in (1, 2):
         r = settle[f"dynamic_int{s}"]
         rows.append((f"Stage {s} dynamic residual, 10 + 100 ns", "<= 10 ppm",
-                     f"{r['ppm']:.2f} ppm", component_grade(r["ppm"] <= 10)))
+                     f"{r['ppm']:.2f} ppm", component_grade(r["ppm"] <= 10, s)))
         r = settle[f"finite_gain_int{s}"]
         rows.append((f"Stage {s} finite-gain error", "<= 50 ppm",
-                     f"{r['ppm']:.1f} ppm", component_grade(r["ppm"] <= 50)))
+                     f"{r['ppm']:.1f} ppm", component_grade(r["ppm"] <= 50, s)))
+    for u in uncovered:
+        rows.append((f"Stage {u['stage']} limiting sweep transfer has a stopped measurement",
+                     f"`{u['stop']}`, DAC {u['previous_y']:+d} / {u['y']:+d}",
+                     f"unmeasured at {u['step_v']*1e6:+.2f} uV", "incomplete"))
     for s in (1, 2):
         if set(missing).intersection(loaded.RANGES):
             rows.append((f"Stage {s} loaded range", "both polarities", "incomplete walks", "unmeasured"))
@@ -162,7 +196,7 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
               "the first 8 clocks after release. Device terminal stresses are not graded here.",
               "", f"Raw evidence: `corners/{prov['record']}/`. Replay commands: "
               "[testbench README](../README.md).", ""]
-    failed = [r[0] for r in rows if r[3] == "**FAIL**"]
+    failed = [r[0] for r in rows if r[3] in ("**FAIL**", "incomplete")]
     return "\n".join(L), failed
 
 
@@ -219,7 +253,7 @@ def main(bench, sweep=None):
         report, failed = render(prov, settle, clock, static, sweeps, replay, ranges, stops)
         out.rename(EXP/"corners"/rid)
         (EXP/"records"/f"{rid}.md").write_text(report)
-    print(rid, "failed:", failed)
+    print(rid, "failed or incomplete:", failed)
     return bool(failed or run_info["unmeasured_benches"])
 
 

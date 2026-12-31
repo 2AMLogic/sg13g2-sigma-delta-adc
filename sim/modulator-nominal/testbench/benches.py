@@ -63,6 +63,9 @@ def settle_deck():
             + "XCK clk p1e p1eb p1 p1b p2e p2eb p2 p2b vdd 0 clkgen\n"
             + "X vinp vinn vrefp vrefn vcm rst y yb p1e p1eb p1 p1b p2e p2eb p2 p2b"
               " o1p o1n o2p o2n vbn vbp vref1 vbpc vbnc vdd 0 sd2_loop\n"
+            # The comparator loads o2 and kicks it at the latch clock. Its
+            # outputs stay open so the DAC sequence remains forced.
+            + "XCMP o2p o2n p1 ibcmp latch latchb vdd 0 comparator\n"
             + d.reset_nodeset("x.", "")
             + ".option method=gear reltol=5e-5 vntol=3e-7 abstol=1e-12 chgtol=5e-16\n"
             + d.control("\n".join(body)))
