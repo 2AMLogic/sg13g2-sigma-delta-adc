@@ -41,7 +41,8 @@ transfer scoring. Each 1 kHz deck runs continuously for another 4,096 clocks.
 
 The range walk applies its input and forced DAC polarity during reset, from
 the same initial operating point for both polarities. The reset-only transistor
-CM servo establishes the control voltage before the SC loop takes over.
+CM servos (PMOS input for the internal target and NMOS input for the output) establish the control voltages before the SC loop takes over. The forced settling bench
+likewise applies its initial stimulus during reset.
 The range walks stop crediting a polarity at its first failed transfer,
 common-mode miss or loss of monotonicity. The reported symmetric range is the
 smaller of the positive and negative extents. The bench uses a 70 ppm total

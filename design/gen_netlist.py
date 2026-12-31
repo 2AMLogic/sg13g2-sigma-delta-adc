@@ -214,7 +214,7 @@ XS5 b on p2 p2b vdd vss tg_small
 XS6 c ctrl p2 p2b vdd vss tg_small
 .ends
 
-""" + reset_cmfb_text() + amp_cell(1)
+""" + reset_cmfb_text() + internal_reset_cmfb_text() + amp_cell(1)
 
 
 def reset_cmfb_text():
@@ -236,6 +236,26 @@ XPM{side} drive diode{side} vdd vdd sg13_lv_pmos w=12.5u l=0.5u
     return text + ".ends\n\n"
 
 
+def internal_reset_cmfb_text():
+    # At the 0.756 V internal target the NMOS detector cannot pull its
+    # output below its input-pair tail voltage. Use the complementary
+    # detector to retain gain and low control-node swing at that target.
+    text = """* Internal common-mode initialization with a PMOS input detector.
+.subckt cm_reset_p op on target ctrl vbp rst rstb vdd vss
+XBI vbp en rst rstb vdd vss tg_small
+XBO vdd en rstb rst vdd vss tg_small
+XSW drive ctrl rst rstb vdd vss tg_small
+"""
+    for side, inp in (("p", "op"), ("n", "on")):
+        text += f"""XTAIL{side} tail{side} en vdd vdd sg13_lv_pmos w=5u l=0.5u
+XIN{side} diode{side} {inp} tail{side} vdd sg13_lv_pmos w=20u l=0.5u
+XREF{side} drive target tail{side} vdd sg13_lv_pmos w=20u l=0.5u
+XND{side} diode{side} diode{side} vss vss sg13_lv_nmos w=3u l=0.5u
+XNM{side} drive diode{side} vss vss sg13_lv_nmos w=3u l=0.5u
+"""
+    return text + ".ends\n\n"
+
+
 def amp_cell(stage):
     name, ota = ("amp", "ota") if stage == 1 else ("amp2", "ota2")
     refresh = " refresh=14u" if stage == 1 else ""
@@ -243,7 +263,7 @@ def amp_cell(stage):
 XO inp inn outp outn x1p x1n c1 c2 vbn vbp vbpc vbnc vdd vss {ota}
 XCM1 x1p x1n c1 vref1 vbn p1 p1b p2 p2b vdd vss sccmfb
 XCM2 outp outn c2 vcm vbn p1 p1b p2 p2b vdd vss sccmfb{refresh}
-XINIT1 x1p x1n vref1 c1 vbn rst rstb vdd vss cm_reset
+XINIT1 x1p x1n vref1 c1 vbp rst rstb vdd vss cm_reset_p
 XINIT2 outp outn vcm c2 vbn rst rstb vdd vss cm_reset
 .ends
 """

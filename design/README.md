@@ -19,7 +19,7 @@ Devices: `sg13_lv_nmos`, `sg13_lv_pmos`, `cap_cmim`, `rppd`. Top cell:
 | `sd2_loop` | Both integrator stages, sampling and integrating capacitors, one-bit DAC |
 | `ota`, `ota2` | Fully differential two-stage amplifiers. Both use folded-cascode PMOS input and cascoded PMOS common-source output with 2 pF Miller compensation and a 400 ohm `rppd` nulling resistor. Stage two adds differential cascode gain boosters and longer cascodes. |
 | `sccmfb` | Switched-capacitor common-mode feedback, one per amplifier stage. The stage-one output loop uses 14 µm refresh capacitors. |
-| `cm_reset` | Reset-only transistor servo for the internal and output common-mode feedback control nodes |
+| `cm_reset`, `cm_reset_p` | Reset-only transistor servos initializing the output and internal common-mode feedback control nodes, respectively |
 | `comparator` | StrongARM latch with SR hold |
 | `bias` | Current mirrors from ideal references; ideal cascode gate voltages |
 
@@ -60,7 +60,9 @@ These are bench or netlist assumptions, not ratified values.
   gate voltages VDD - 0.75 V (PMOS) and 0.6 V (NMOS). No bias generator is
   designed.
 - The reset pulse `rst` is supplied by the bench. The reset-only common-mode servos establish a DC control voltage for
-  the otherwise floating SC feedback cap. Their tail currents are disabled
+  the otherwise floating SC feedback cap. The internal loop uses a PMOS
+  detector to accommodate its higher target voltage; the output loop uses
+  an NMOS detector. Their tail currents are disabled
   and their outputs disconnected when reset is released. The SC feedback
   loops then maintain common mode. The sweeps
   score transfers from clock 16, and the settling bench holds reset for 16

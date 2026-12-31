@@ -35,7 +35,8 @@ Design stage: schematic-sim
 has recorded closed-loop TT, 27 °C, 1.20 V captures and a circuit-bit replay
 through the decimator RTL. The original schematic failed the small-step
 settling and loaded-range checks. The revised schematic adds stage-two gain
-boosters, phase-one DAC acquisition and reset common-mode servos. Full nominal
+boosters, phase-one DAC acquisition and complementary reset common-mode
+servos. Full nominal
 acceptance of this revision remains pending. See the [measurements and replay
 instructions](sim/modulator-nominal/README.md). PVT and rail sequencing (#9),
 noise and mismatch (#10), and SNDR, dynamic range and power (#11) remain open.

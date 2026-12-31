@@ -22,9 +22,13 @@ NRST = 16                 # clocks in reset, for the SC common-mode loops
 VPK = 0.65 * d.D          # differential input magnitude
 
 
-def pwl(levels, t_edges, edge=1e-9):
+def pwl(levels, t_edges, edge=1e-9, startup=None):
     """Piecewise-constant source: levels[i] from t_edges[i]."""
-    pts = [f"0 {levels[0]:.6f}"]
+    if startup is None:
+        pts = [f"0 {levels[0]:.6f}"]
+    else:
+        initial, start = startup
+        pts = [f"0 {initial:.6f}", f"{start:.9e} {initial:.6f} {start+edge:.9e} {levels[0]:.6f}"]
     for i in range(1, len(levels)):
         pts.append(f"{t_edges[i]:.9e} {levels[i-1]:.6f} {t_edges[i] + edge:.9e} {levels[i]:.6f}")
     return "pwl(" + " ".join(pts) + ")"
@@ -37,10 +41,10 @@ def settle_deck():
     # after phase one rises, before reference acquisition.
     vin_t = [0] + [d.T0 + (i - 0.5) * TSLOW + 50e-9 for i in range(1, n)]
     y_t = [0] + [d.T0 + i * TSLOW + 2e-9 for i in range(1, n)]
-    vp = pwl([0.6 + s * VPK / 2 for s, _ in seq], vin_t)
-    vn = pwl([0.6 - s * VPK / 2 for s, _ in seq], vin_t)
-    y = pwl([1.2 if yy > 0 else 0.0 for _, yy in seq], y_t)
-    yb = pwl([0.0 if yy > 0 else 1.2 for _, yy in seq], y_t)
+    vp = pwl([0.6 + s * VPK / 2 for s, _ in seq], vin_t, startup=(0.6, 20e-9))
+    vn = pwl([0.6 - s * VPK / 2 for s, _ in seq], vin_t, startup=(0.6, 20e-9))
+    y = pwl([1.2 if yy > 0 else 0.0 for _, yy in seq], y_t, startup=(1.2, 2e-9))
+    yb = pwl([0.0 if yy > 0 else 1.2 for _, yy in seq], y_t, startup=(0.0, 2e-9))
     nodes = []
     for side in "pn":
         nodes += [f"v(x.{k}{side})" for k in ("t1", "bi", "bd", "t2", "bs", "be", "s1", "s2")]

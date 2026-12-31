@@ -154,11 +154,28 @@ XPDn dioden dioden vdd vdd sg13_lv_pmos w=12.5u l=0.5u
 XPMn drive dioden vdd vdd sg13_lv_pmos w=12.5u l=0.5u
 .ends
 
+* Internal common-mode initialization with a PMOS input detector.
+.subckt cm_reset_p op on target ctrl vbp rst rstb vdd vss
+XBI vbp en rst rstb vdd vss tg_small
+XBO vdd en rstb rst vdd vss tg_small
+XSW drive ctrl rst rstb vdd vss tg_small
+XTAILp tailp en vdd vdd sg13_lv_pmos w=5u l=0.5u
+XINp diodep op tailp vdd sg13_lv_pmos w=20u l=0.5u
+XREFp drive target tailp vdd sg13_lv_pmos w=20u l=0.5u
+XNDp diodep diodep vss vss sg13_lv_nmos w=3u l=0.5u
+XNMp drive diodep vss vss sg13_lv_nmos w=3u l=0.5u
+XTAILn tailn en vdd vdd sg13_lv_pmos w=5u l=0.5u
+XINn dioden on tailn vdd sg13_lv_pmos w=20u l=0.5u
+XREFn drive target tailn vdd sg13_lv_pmos w=20u l=0.5u
+XNDn dioden dioden vss vss sg13_lv_nmos w=3u l=0.5u
+XNMn drive dioden vss vss sg13_lv_nmos w=3u l=0.5u
+.ends
+
 .subckt amp inp inn outp outn vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b rst rstb vdd vss
 XO inp inn outp outn x1p x1n c1 c2 vbn vbp vbpc vbnc vdd vss ota
 XCM1 x1p x1n c1 vref1 vbn p1 p1b p2 p2b vdd vss sccmfb
 XCM2 outp outn c2 vcm vbn p1 p1b p2 p2b vdd vss sccmfb refresh=14u
-XINIT1 x1p x1n vref1 c1 vbn rst rstb vdd vss cm_reset
+XINIT1 x1p x1n vref1 c1 vbp rst rstb vdd vss cm_reset_p
 XINIT2 outp outn vcm c2 vbn rst rstb vdd vss cm_reset
 .ends
 
@@ -337,6 +354,6 @@ XCCB outn zb cap_cmim w=36.5u l=36.5u
 XO inp inn outp outn x1p x1n c1 c2 vbn vbp vbpc vbnc vdd vss ota2
 XCM1 x1p x1n c1 vref1 vbn p1 p1b p2 p2b vdd vss sccmfb
 XCM2 outp outn c2 vcm vbn p1 p1b p2 p2b vdd vss sccmfb
-XINIT1 x1p x1n vref1 c1 vbn rst rstb vdd vss cm_reset
+XINIT1 x1p x1n vref1 c1 vbp rst rstb vdd vss cm_reset_p
 XINIT2 outp outn vcm c2 vbn rst rstb vdd vss cm_reset
 .ends
