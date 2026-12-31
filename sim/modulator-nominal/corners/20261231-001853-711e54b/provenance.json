@@ -1,0 +1,27 @@
+{
+ "record": "20261231-001853-711e54b",
+ "utc": "2026-12-31T00:18:53.708071+00:00",
+ "analysis_commit": "711e54bb23143423ecb79c58b8315ac5f45a1d0b",
+ "netlist_generator_sha256": "3279208eda4df26e556fa7b16a039abdf51c7cacc3015f0f7e30231cc0febb9d",
+ "netlist_sha256": "8a1888455076ce9a16834bec4badf827524a6fc542860b2eecfa61efefa13983",
+ "pdk_variant": "ihp-sg13g2",
+ "pdk_version": "0.3.0",
+ "simulators": [
+  "ngspice-47 : Circuit level simulation program"
+ ],
+ "batch_job": null,
+ "unmeasured_benches": [
+  "stop_p31",
+  "stop_m31"
+ ],
+ "scope": "benches only",
+ "tuple": {
+  "mos": "mos_tt",
+  "mim": "cap_typ",
+  "res": "res_typ",
+  "temp_c": 27,
+  "vdda_v": 1.2,
+  "vddd_v": 1.2,
+  "fclk_hz": 4096000.0
+ }
+}

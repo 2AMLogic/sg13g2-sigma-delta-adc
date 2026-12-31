@@ -1,0 +1,47 @@
+{
+ "netlist_sha256": "42e7b6ecce4ef60c4dc56c1569ed97217cb397c367390432d34478d81424245b",
+ "pdk_version": "0.3.0",
+ "simulator": "ngspice 47",
+ "measurements": [
+  {
+   "clock": 25,
+   "stage": 1,
+   "demand_mV": -26.24973525169795,
+   "measured_mV": -26.24975847106012,
+   "dynamic_ppm": 0.018997006300457777,
+   "finite_gain_ppm": 2.4530204215272216,
+   "y": 1,
+   "previous_y": 1
+  },
+  {
+   "clock": 25,
+   "stage": 2,
+   "demand_mV": 1.8745184598771418,
+   "measured_mV": 1.875797413357569,
+   "dynamic_ppm": 2.969366263387762,
+   "finite_gain_ppm": 19.182331758173994,
+   "y": 1,
+   "previous_y": 1
+  },
+  {
+   "clock": 31,
+   "stage": 1,
+   "demand_mV": -26.2497316138003,
+   "measured_mV": -26.249727114433824,
+   "dynamic_ppm": 0.07522381118702241,
+   "finite_gain_ppm": 1.337341123595601,
+   "y": 1,
+   "previous_y": -1
+  },
+  {
+   "clock": 31,
+   "stage": 2,
+   "demand_mV": -1.8753832096171374,
+   "measured_mV": -1.8741455704558292,
+   "dynamic_ppm": 2.6410905657703214,
+   "finite_gain_ppm": 9.808372298681498,
+   "y": 1,
+   "previous_y": -1
+  }
+ ]
+}

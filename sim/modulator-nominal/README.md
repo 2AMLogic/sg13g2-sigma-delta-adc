@@ -3,7 +3,7 @@
 The benches exercise the transistor-level modulator at 4.096 MHz, MOS TT, typical
 MIM and resistors, 27 °C and 1.20 V. The first record, `20261230-222418-b615a77`,
 predates the small-step, held-charge and loaded-range checks below. Its analog
-pass table is superseded. Its two circuit bitstreams remain available for RTL replay.
+pass table is superseded by the [corrected measurements](records/20261231-001853-711e54b.md). Its two circuit bitstreams remain available for RTL replay.
 
 | Bench | Measurement |
 |---|---|
