@@ -1,0 +1,21 @@
+{
+  "record": "20261231-074730-72306ed",
+  "utc": "2026-12-31T07:47:30.679904+00:00",
+  "scope": "48-clock shared-plate acquisition baseline",
+  "analysis_commit": "72306ed06709c672050bd9f315a6477417d12322",
+  "netlist_sha256": "4744b86131d88d57daaa730b280873b26e2a923da953cb27a8ae9f12a899d5c2",
+  "simulators": [
+    "ngspice-47 : Circuit level simulation program"
+  ],
+  "pdk_variant": "ihp-sg13g2",
+  "pdk_version": "0.3.0",
+  "tuple": {
+    "mos": "mos_tt",
+    "mim": "cap_typ",
+    "res": "res_typ",
+    "temp_c": 27,
+    "vdda_v": 1.2,
+    "vddd_v": 1.2,
+    "fclk_hz": 4096000.0
+  }
+}
