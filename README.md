@@ -37,7 +37,7 @@ common-mode servos. The revised stage-one input and DAC use separate top plates.
 At TT, 27 °C and 1.20 V, both driven clock gaps exceed 1 ns. The 8 kHz
 input-acquisition and 1 kHz small-step settling checks exceed their budgets.
 Fresh positive and negative 0.50 D captures from this circuit pass the signed sinc³ RTL replay.
-See the [nominal measurements](sim/modulator-nominal/records/20261231-094854-2e816d3.md).
+The [nominal measurements](sim/modulator-nominal/records/20261231-094854-2e816d3.md) and [additional sweeps](sim/modulator-nominal/records/20261231-095919-143a812.md) cover 9 of the 12 continuous cases.
 PVT and rail sequencing (#9), noise and mismatch (#10), and SNDR, dynamic range
 and power (#11) remain open.
 

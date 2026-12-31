@@ -12,6 +12,7 @@ The [clock startup record](records/20261231-055255-69a2a61.md) reproduces the
 4.096 MHz non-overlap measurement with the input applied during reset.
 
 The [split-plate nominal record](records/20261231-094854-2e816d3.md) covers 20/20 loaded forced phases and 7/12 complete continuous sweeps on the revised netlist. At +0.65 D and 8 kHz the input acquisition error reached 15.66–24.98 ppm against a 10 ppm limit. The tight 1 kHz clock-82 stop measured 18.33 ppm dynamic and 389.53 ppm finite-gain error on a −100.69 µV stage-two demand. The fresh ±0.50 D circuit streams pass the signed RTL replay.
+The [additional continuous sweeps](records/20261231-095919-143a812.md) cover 0.25 D at 8 kHz and 0.50 D at 8 kHz, bringing the total to 9/12 cases.
 
 | Bench | Measurement |
 |---|---|
