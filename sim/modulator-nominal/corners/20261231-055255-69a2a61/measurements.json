@@ -1,0 +1,15 @@
+{
+  "rows": 28284,
+  "first_time_s": 0.0,
+  "last_time_s": 5.859375e-06,
+  "overlap_samples": 0,
+  "dac_selector_overlap_samples": 0,
+  "min_gap_p1_to_p2_ns": 1.0170800000001994,
+  "min_gap_p2_to_p1_ns": 1.0928400000001561,
+  "p1_high_ns": 120.7858326666667,
+  "p2_high_ns": 120.73275066666665,
+  "early_fall_lead_p1_ns": 1.0599299999999952,
+  "early_fall_lead_p2_ns": 1.0693640000000109,
+  "vdd_current_ma": 1.766532290033882,
+  "gate_on_threshold_v": 0.35
+}

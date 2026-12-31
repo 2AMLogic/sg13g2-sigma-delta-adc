@@ -8,10 +8,12 @@ Subsequent [tight settling and startup diagnostics](records/20261231-022429-6e84
 led to the [current complementary-reset schematic](records/20261231-023109-6b72203.md).
 The current exploratory range and reversal results need tighter confirmation and the complete sweep campaign. The first record's two circuit bitstreams remain available for RTL replay, but predate the current netlist.
 The [1 MHz forced-settling bench](records/20261231-033912-58c28ec.md) is a slow-clock diagnostic and does not demonstrate the bounds at 4.096 MHz.
+The [clock startup record](records/20261231-055255-69a2a61.md) reproduces the
+4.096 MHz non-overlap measurement with the input applied during reset.
 
 | Bench | Measurement |
 |---|---|
-| `clock` | Non-overlap at the driven switch gates and time-integrated VDD current |
+| `clock` | Non-overlap at the driven switch gates and time-integrated VDD current. The inputs start at 0.60 V and ramp to 0.65/0.55 V at 20–21 ns, during reset. |
 | `settle` | 1 MHz diagnostic of full-step acquisition and forced large-signal transfers with a 400 ns reference in the same phase, with the physical comparator loading stage two |
 | `stop_{p,m}{25,31}` | Full modulator with its physical latch and ±0.65 D DC input. Only the final phase 2 is extended, on the indicated zero-based clock |
 | `range_{p,m}` | Monotonic walk from reset with ±0.65 D input, opposite DAC polarity, both stages loaded, switched CMFB and the physical comparator on stage two |
@@ -101,8 +103,8 @@ failures and names unfinished stopped-clock or range benches. It requires the
 clock, static and forced-step benches. A failed bound or unfinished bench gives
 a nonzero exit status.
 
-The recorder verifies the staged schematic, deck, output digests and PDK
-revision against local run receipts or the batch worker report before publishing
+The recorder verifies the staged schematic, deck, output digests, PDK
+revision and ngspice version against local run receipts or the batch worker report before publishing
 under `records/` and `corners/`. `python verification/replay_circuit.py` replays
 the circuit bits of the newest record simulated from the current netlist, and
 fails when there are none. No such bits exist yet; `--allow-superseded` (used by
@@ -110,8 +112,11 @@ CI) replays the older bits as a decimator-only regression. Replay verifies the
 archived netlist against simulation provenance and checks each polarity against
 `bitstreams.json`, which identifies the run, simulated netlist and digest of
 each extracted stream. Historical replay requires the same record integrity.
+If RTL replay fails, the recorder publishes the analog measurements, bitstreams,
+and `replay.log`, reports the failure in the Markdown record, and exits nonzero.
 
-The local runner rejects explicit simulation errors, zero data rows, missing
+The local runner checks the pinned ngspice version floor before simulation. It
+rejects explicit simulation errors, zero data rows, missing
 output files and truncated transients. The stopped transfer and sweep analysis
 preserve the individual demanded-step denominator. Each sweep summary also
 reports the smallest acquired-charge step, and the smallest step in each DAC
