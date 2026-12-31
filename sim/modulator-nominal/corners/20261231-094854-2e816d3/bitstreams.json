@@ -1,0 +1,8 @@
+{
+  "record": "20261231-094854-2e816d3",
+  "netlist_sha256": "54c8af5096e8a6a1b7708120382a4407dacfcf43af4726ee538e28d9b8f69c35",
+  "bitstream_sha256": {
+    "bits_dc_p50.txt": "f58440e9214df9ae5de8afa3d7c5241a6e0c34f2d7133b06cd224d8b7bf4eb9f",
+    "bits_dc_m50.txt": "f4ecb9dd1e631b2c5c12ca90772d4f442b6e6a62e7d61d9de8a73b51f8e6c116"
+  }
+}

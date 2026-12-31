@@ -65,9 +65,7 @@ of +/-16384 with the sign of the input. Replay checks the simulated netlist
 digest, archived schematic and digests of both bitstreams before invoking
 Icarus. A passing replay requires the expected cocotb test to execute and
 complete all checks. The checks also run under `PYTHONOPTIMIZE=1`.
-By default replay requires a record for the current design. CI uses
-`--allow-superseded` to exercise the decimator on the historical pair while
-current-circuit captures are pending on #3.
+Default replay and CI use the [current ±0.50 D captures](../sim/modulator-nominal/records/20261231-094854-2e816d3.md). Both streams passed the exact signed FIR comparison and valid timing. The settled means were +16383.6 and -16383.6 codes. The largest individual error was 3 codes for both polarities.
 
 ## DR-0001 model replay
 

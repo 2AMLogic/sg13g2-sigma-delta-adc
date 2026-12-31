@@ -11,6 +11,8 @@ The [1 MHz forced-settling bench](records/20261231-033912-58c28ec.md) is a slow-
 The [clock startup record](records/20261231-055255-69a2a61.md) reproduces the
 4.096 MHz non-overlap measurement with the input applied during reset.
 
+The [split-plate nominal record](records/20261231-094854-2e816d3.md) covers 20/20 loaded forced phases and 7/12 complete continuous sweeps on the revised netlist. At +0.65 D and 8 kHz the input acquisition error reached 15.66–24.98 ppm against a 10 ppm limit. The tight 1 kHz clock-82 stop measured 18.33 ppm dynamic and 389.53 ppm finite-gain error on a −100.69 µV stage-two demand. The fresh ±0.50 D circuit streams pass the signed RTL replay.
+
 | Bench | Measurement |
 |---|---|
 | `clock` | Non-overlap at the driven switch gates and time-integrated VDD current. The inputs start at 0.60 V and ramp to 0.65/0.55 V at 20–21 ns, during reset. |
@@ -157,8 +159,8 @@ The recorder verifies the staged schematic, deck, output digests, PDK
 revision and ngspice version against local run receipts or the batch worker report before publishing
 under `records/` and `corners/`. `python verification/replay_circuit.py` replays
 the circuit bits of the newest record simulated from the current netlist, and
-fails when there are none. No such bits exist yet; `--allow-superseded` (used by
-CI) replays the older bits as a decimator-only regression. Replay verifies the
+fails when there are none. CI requires the current-netlist pair. The optional
+`--allow-superseded` mode permits historical decimator-only regression. Replay verifies the
 archived netlist against simulation provenance and checks each polarity against
 `bitstreams.json`, which identifies the run, simulated netlist and digest of
 each extracted stream. Historical replay requires the same record integrity.

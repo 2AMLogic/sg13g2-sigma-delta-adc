@@ -1,0 +1,17 @@
+{
+  "pdk_variant": "ihp-sg13g2",
+  "pdk_version": "0.3.0",
+  "engine_version": "ngspice-47 : Circuit level simulation program",
+  "input_sha256": {
+    "sd2_modulator.spice": "54c8af5096e8a6a1b7708120382a4407dacfcf43af4726ee538e28d9b8f69c35",
+    "sin1k_50.spice": "b2769d66890f9602e21a5de85e9a584677a40c7ac23aabcc3c2a0fcb942eb59e"
+  },
+  "output_sha256": {
+    "samples.txt": "d7d43e378999a54fdd41f40f478e7d1cb310d05598a3265045ebca153ba0c49b",
+    "held.txt": "fcdab89d4965b53a75022afec84bbf6c1e23fa75871183d450e626bba450b1c6",
+    "sources.txt": "395d292ab09794ba14ab970e19e8d0527a194d4a3fb2c6cae81e1b30a555f75c",
+    "release.txt": "7941f75ca00aefcc58619eb3fa4096aa218115140b98c9bab51d06a767630620",
+    "extrema.txt": "b869b6509aeb3472e3b714ebe6e3c3b69f90dd6fbbb8bce1cf0cf1b9eab53959",
+    "stdout.bin": "757645f42cf3ec45e03d2eec5bbe8e1feb393566c7d313248b691ce3b2965451"
+  }
+}

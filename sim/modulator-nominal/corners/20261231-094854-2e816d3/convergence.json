@@ -1,0 +1,64 @@
+{
+  "dc_p65": {
+    "differing_latch_clocks": [],
+    "capacitors": {
+      "input1": {
+        "coarse_ppm": 0.5787025640742354,
+        "tight_ppm": 1.6891292307883385,
+        "change_ppm": 2.176892307725317,
+        "tight_plus_change_ppm": 3.8649882051232907
+      },
+      "dac1": {
+        "coarse_ppm": 0.05835491663959876,
+        "tight_ppm": 0.1540385832776714,
+        "change_ppm": 0.1423839166940037,
+        "tight_plus_change_ppm": 0.25260700003970626
+      },
+      "input2": {
+        "coarse_ppm": 4.124918263068437,
+        "tight_ppm": 6.117237215104325,
+        "change_ppm": 1.992318952035888,
+        "tight_plus_change_ppm": 8.109556167140212
+      },
+      "dac2": {
+        "coarse_ppm": 0.21155999998153283,
+        "tight_ppm": 0.3791905000179637,
+        "change_ppm": 0.16955099999919437,
+        "tight_plus_change_ppm": 0.5468210000543946
+      }
+    },
+    "grade": "pass",
+    "passed": true
+  },
+  "sin8k_65": {
+    "differing_latch_clocks": [],
+    "capacitors": {
+      "input1": {
+        "coarse_ppm": 3.3911651347427987,
+        "tight_ppm": 4.026383664584712,
+        "change_ppm": 2.7125765384595795,
+        "tight_plus_change_ppm": 6.738960203044291
+      },
+      "dac1": {
+        "coarse_ppm": 0.054085916671257436,
+        "tight_ppm": 0.15528758334770743,
+        "change_ppm": 0.14368291667565813,
+        "tight_plus_change_ppm": 0.25648925002415746
+      },
+      "input2": {
+        "coarse_ppm": 4.1311655992914815,
+        "tight_ppm": 6.142930221978145,
+        "change_ppm": 2.0153378965445974,
+        "tight_plus_change_ppm": 8.154694844664808
+      },
+      "dac2": {
+        "coarse_ppm": 0.20899466666538896,
+        "tight_ppm": 0.3741353332697983,
+        "change_ppm": 0.16861058336573959,
+        "tight_plus_change_ppm": 0.5392759998742077
+      }
+    },
+    "grade": "pass",
+    "passed": true
+  }
+}
