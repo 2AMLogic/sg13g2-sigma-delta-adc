@@ -1,0 +1,90 @@
+{
+  "record": "20261231-023109-6b72203",
+  "scope": "benches only",
+  "analysis_commit": "6b722033c1b71b96e4dd31584f2b98ee9e398c6c",
+  "netlist_sha256": "4744b86131d88d57daaa730b280873b26e2a923da953cb27a8ae9f12a899d5c2",
+  "netlist_generator_sha256": "9d2c15e9e73d515cbde199bd1a0d692ad81da2480e564ea98edcfba6922c2f27",
+  "pdk_variant": "ihp-sg13g2",
+  "pdk_version": "0.3.0",
+  "pdk_commit": "5cccb161f7492697cfa52eb14dc03beb00bdca9e",
+  "osdi_compiler": "osdi_0.4-153-g2e066436",
+  "tuple": {
+    "mos": "mos_tt",
+    "mim": "cap_typ",
+    "res": "res_typ",
+    "temp_c": 27,
+    "vdda_v": 1.2,
+    "vddd_v": 1.2,
+    "fclk_hz": 4096000.0
+  },
+  "simulators": [
+    "ngspice-47 : Circuit level simulation program"
+  ],
+  "rtl_sha256": "edad4c6f9afcec2d6bd0fe0c834fd9b693f42a82028a1183b770676e63687164",
+  "units": {
+    "exploratory/clock": {
+      "receipt_sha256": "f1cb7cef56b4645ee7ce45db301cc61a7f4ae65744081b2ea38ea004a582d334",
+      "input_sha256": {
+        "sd2_modulator.spice": "4744b86131d88d57daaa730b280873b26e2a923da953cb27a8ae9f12a899d5c2",
+        "clock.spice": "500e5d06a55406fdef61f3835abb849f84088221fb45a2aaffb8115b6064ee1a"
+      },
+      "output_sha256": {
+        "clock.txt": "ca81a99d1c297e49a9d452ff656b3638e3e54080550d8e215bf70b374f62d981",
+        "stdout.bin": "84204f92b7baead7cec9b5a8a3f16b8354135628235cc676b3702d6cfd3f1f4e"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "exploratory/range_m": {
+      "receipt_sha256": "62ef5525f4142817aab6cb303cebeaf8b04257e965a96c4aa08c0fb723f4507f",
+      "input_sha256": {
+        "sd2_modulator.spice": "4744b86131d88d57daaa730b280873b26e2a923da953cb27a8ae9f12a899d5c2",
+        "range_m.spice": "a4f8885053da9a61bcedbe0d34fa52865ef1a34786b4924c811885a978dea804"
+      },
+      "output_sha256": {
+        "range_m.txt": "0443d79ec48f8fcf3f9a47fe217802c5f8b83c6114b790f13199cdbf13f6ca52",
+        "stdout.bin": "687f2bb9ddc44e0125ea4c004a5d924c6cb5096e2954f1011af0bae78e7094e0"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "exploratory/range_p": {
+      "receipt_sha256": "518021e0900a6cc9458966cfab8cbd4c3166816ff549308f3a788c2e87f5d39d",
+      "input_sha256": {
+        "sd2_modulator.spice": "4744b86131d88d57daaa730b280873b26e2a923da953cb27a8ae9f12a899d5c2",
+        "range_p.spice": "a4db63441dd76ccf5343c487f66e4815a2c3efe26a8cb5477ef586b1996b79ec"
+      },
+      "output_sha256": {
+        "range_p.txt": "ea5ada552b56188571f3c600c0994ed7c51ff44e73a853e75e3efe431a75e102",
+        "stdout.bin": "8aab810d59624475e232fce1e94534912deecd3c7c04a1a8ae61ef73fa0d3c76"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "exploratory/stop_m31": {
+      "receipt_sha256": "206f3f7eebe264d56523e82e7469a36b816892a91578c7860ec6c15fd63dc918",
+      "input_sha256": {
+        "sd2_modulator.spice": "4744b86131d88d57daaa730b280873b26e2a923da953cb27a8ae9f12a899d5c2",
+        "stop_m31.spice": "1e44db9bdfd2118691d259b05756b01324b2cbbb9d534ef5eb86e673a7cfd079"
+      },
+      "output_sha256": {
+        "stop_m31.txt": "c041db864a2c00f6d0ea1400b3829bd7204744ade0561a3e461b17836d7013c6",
+        "stdout.bin": "2fb7d4955cb9ad0c167705d1479a9a6ddb1caf6acdd60c87ef79e63041109c24"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "exploratory/stop_p31": {
+      "receipt_sha256": "4b8e50b4f08782969c16d89b04a2a94388eb6a29e2df431aa3f47dd9ee74fa15",
+      "input_sha256": {
+        "sd2_modulator.spice": "4744b86131d88d57daaa730b280873b26e2a923da953cb27a8ae9f12a899d5c2",
+        "stop_p31.spice": "e016a5e16285078f4e65f16b50e5cec1d9603f655689cd7dcd79e3e843654843"
+      },
+      "output_sha256": {
+        "stop_p31.txt": "27deabff5db5f348d07d8cc5581437a1bacddc8185569370593d2660ca5f1dca",
+        "stdout.bin": "7e949e95ae7c78dcf43210cd07facfe4cad1cb7f338b0bd1c0d2a8ee53b67374"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    }
+  },
+  "unfinished_or_rejected": {
+    "exploratory/settle": "no completed, verified run receipt",
+    "balanced-forced-diagnostic/settle": "no completed, verified run receipt"
+  }
+}
