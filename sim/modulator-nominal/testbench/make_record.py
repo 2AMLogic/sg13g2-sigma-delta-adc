@@ -3,6 +3,7 @@
 
 import argparse
 import gzip
+import hashlib
 import json
 import pathlib
 import shutil
@@ -36,27 +37,69 @@ DEMAND_MATCH = 0.01
 
 
 def uncovered_transfers(sweeps, stops):
-    """Smallest sweep transfers that no stopped measurement reaches.
-
-    For each stage, take the smallest demand over all sweeps. It is covered by
-    a stop with a demand no larger, or by the stop of that same case and clock
-    with matching DAC history and held demand.
-    """
+    """Require a stopped replay of each stage's limiting signed transfer."""
+    # The four fixed DC decks are stops of the corresponding 0.65 D sweeps.
+    aliases = {name: f"stop_dc_{'p' if sign > 0 else 'm'}65_{clock}"
+               for name, (sign, clock) in loaded.STOPS.items()}
     out = []
     for stage in (1, 2):
-        found = [(abs(r[key]["step_v"]), name, r[key]) for name, r in sweeps.items()
-                 if (key := f"int{stage}_smallest_all") in r]
-        if not found:
+        key = f"int{stage}_smallest_all"
+        demands = [(name, r[key]) for name, r in sweeps.items() if key in r]
+        if not demands:
             continue
-        demand, name, row = min(found, key=lambda item: item[:2])
-        measured = [s for s in stops if s["stage"] == stage]
-        same = any(s["case"] == f"stop_{name}_{row['clock']}" and s["clock"] == row["clock"]
-                   and s["y"] == row["y"] and s["previous_y"] == row["previous_y"]
-                   and abs(s["step_v"] - row["step_v"]) <= DEMAND_MATCH * demand
-                   for s in measured)
-        if not same and not any(abs(s["step_v"]) <= demand for s in measured):
-            out.append(dict(stage=stage, stop=f"stop_{name}_{row['clock']}", **row))
+        minimum = min(abs(row["step_v"]) for _, row in demands)
+        for case, row in demands:
+            if abs(row["step_v"]) != minimum:
+                continue
+            stop_name = f"stop_{case}_{row['clock']}"
+            if not any(s["stage"] == stage and aliases.get(s["case"], s["case"]) == stop_name
+                       and s["clock"] == row["clock"]
+                       and s["y"] == row["y"] and s["previous_y"] == row["previous_y"]
+                       and abs(s["step_v"] - row["step_v"]) <= DEMAND_MATCH * minimum
+                       for s in stops):
+                out.append(dict(stage=stage, stop=stop_name, **row))
     return out
+
+
+def ppm_bound(label, limit, measurements, complete):
+    if not measurements:
+        return (label, f"<= {limit} ppm", "unmeasured", "incomplete")
+    worst = max(measurements, key=lambda r: r["ppm"])
+    value = f"{worst['ppm']:.2f} ppm ({worst['case']}, clock {worst['clock']})"
+    grade = "pass" if complete else "incomplete"
+    return (label, f"<= {limit} ppm", value, "**FAIL**" if worst["ppm"] > limit else grade)
+
+
+def settling_bounds(forced, sweeps, stops, clocks):
+    """Grade only measurements at the nominal source clock, keeping gaps visible."""
+    forced_is_nominal = clocks.get("settle") == d.FCLK
+    nominal_stops = [s for s in stops if clocks.get(s["case"]) == d.FCLK]
+    nominal_sweeps = {n: r for n, r in sweeps.items() if clocks.get(n) == d.FCLK}
+    uncovered = uncovered_transfers(nominal_sweeps, nominal_stops)
+    caps = ("Cin", "Cdac1", "Cs2", "Cdac2")
+    acquisition = [forced[f"acquisition_{c}"] for c in caps] if forced_is_nominal else []
+    rows = [ppm_bound("Acquisition residual, 110 ns", 10, acquisition, forced_is_nominal)]
+    directions = {r["y"] for r in nominal_stops if r["dac_reversal"]}
+    rows.append(("Nominal-clock DAC reversals", "both polarities",
+                 ", ".join(f"{v:+d}" for v in sorted(directions)) or "unmeasured",
+                 "pass" if directions == {-1, 1} else "incomplete"))
+    for stage in (1, 2):
+        measured = [r for r in nominal_stops if r["stage"] == stage]
+        complete = (forced_is_nominal and loaded.STOPS.keys() <= {r["case"] for r in measured}
+                    and {r["y"] for r in measured if r["dac_reversal"]} == {-1, 1}
+                    and all(f"int{stage}_smallest_all" in nominal_sweeps.get(n, {}) for n in d.CASES)
+                    and all(u["stage"] != stage for u in uncovered))
+        for metric, error, label, limit in (("dynamic", "res_v", "dynamic residual, 10 + 100 ns", 10),
+                                            ("finite_gain", "gainerr_v", "finite-gain error", 50)):
+            scores = [forced[f"{metric}_int{stage}"]] if forced_is_nominal else []
+            if measured:
+                scores.append(analyze_settle.worst(measured, "step_v", error))
+            rows.append(ppm_bound(f"Stage {stage} {label}", limit, scores, complete))
+    for u in uncovered:
+        rows.append((f"Stage {u['stage']} limiting sweep transfer has a stopped measurement",
+                     f"`{u['stop']}`, DAC {u['previous_y']:+d} / {u['y']:+d}",
+                     f"unmeasured at {u['step_v']*1e6:+.2f} uV", "incomplete"))
+    return rows
 
 
 def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
@@ -64,38 +107,14 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
     top = lambda key: max(r[key] for r in sweeps.values())
     low = lambda key: min(r[key] for r in sweeps.values())
     ok = lambda cond: "pass" if cond else "**FAIL**"
-    acq = max((settle[f"acquisition_{c}"] for c in ("Cin", "Cdac1", "Cs2", "Cdac2")),
-              key=lambda r: r["ppm"])
+    clocks = prov.get("bench_fclk_hz", {})
     rows = []
     gap = min(clock["min_gap_p1_to_p2_ns"], clock["min_gap_p2_to_p1_ns"])
     rows.append(("Positive non-overlap at the switch gates", "> 0, no overlap",
                  f"shortest gap {gap:.2f} ns", ok(gap > 0 and not clock["overlap_samples"]
                                                   and not clock.get("dac_selector_overlap_samples", 0))))
-    # Only the slow-clock forced bench measures acquisition, so it can fail the
-    # bound but cannot demonstrate it at the nominal clock.
-    rows.append(("Acquisition residual, 110 ns (forced bench, slow clock)", "<= 10 ppm",
-                 f"{acq['ppm']:.2f} ppm", "incomplete" if acq["ppm"] <= 10 else ok(False)))
+    rows.extend(settling_bounds(settle, sweeps, stops, clocks))
     missing = prov.get("unmeasured_benches", [])
-    missing_stops = set(missing).intersection(loaded.STOPS)
-    uncovered = uncovered_transfers(sweeps, stops)
-    def component_grade(passed, stage=None):
-        open_stage = any(stage in (None, u["stage"]) for u in uncovered)
-        return "incomplete" if (missing_stops or open_stage) and passed else ok(passed)
-    directions = {r["y"] for r in stops if r["dac_reversal"]}
-    rows.append(("Nominal-clock DAC reversals", "both polarities",
-                 ", ".join(f"{v:+d}" for v in sorted(directions)) or "unmeasured",
-                 component_grade(directions == {-1, 1}) if not missing_stops else "incomplete"))
-    for s in (1, 2):
-        r = settle[f"dynamic_int{s}"]
-        rows.append((f"Stage {s} dynamic residual, 10 + 100 ns", "<= 10 ppm",
-                     f"{r['ppm']:.2f} ppm", component_grade(r["ppm"] <= 10, s)))
-        r = settle[f"finite_gain_int{s}"]
-        rows.append((f"Stage {s} finite-gain error", "<= 50 ppm",
-                     f"{r['ppm']:.1f} ppm", component_grade(r["ppm"] <= 50, s)))
-    for u in uncovered:
-        rows.append((f"Stage {u['stage']} limiting sweep transfer has a stopped measurement",
-                     f"`{u['stop']}`, DAC {u['previous_y']:+d} / {u['y']:+d}",
-                     f"unmeasured at {u['step_v']*1e6:+.2f} uV", "incomplete"))
     for s in (1, 2):
         if set(missing).intersection(loaded.RANGES):
             rows.append((f"Stage {s} loaded range", "both polarities", "incomplete walks", "unmeasured"))
@@ -105,8 +124,9 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
                      f"transfer <= {loaded.TRANSFER_PPM} ppm of each walk step, CM +/- 50 mV",
                      f"+/-{rng:.4f} V", ok(rng > 0)))
         if sweeps:
-            peak = max(top(f"int{s}_peak_wave_v"), top(f"startup_int{s}_peak_v"),
-                       settle[f"peak_int{s}_v"])
+            peak = max(top(f"int{s}_peak_wave_v"), top(f"startup_int{s}_peak_v"))
+            if clocks.get("settle") == d.FCLK:
+                peak = max(peak, settle[f"peak_int{s}_v"])
             # Bound the aggregate error independently in every sweep. The 70 ppm
             # full-step screen includes acquisition, dynamic and finite-gain terms.
             max_step = (1.65*d.D/8 if s == 1 else 0.5*loaded.loaded_range(ranges, 1) + d.D/8)
@@ -133,10 +153,15 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
          "dynamic-range or power-qualification evidence.", "",
          "## Provenance", ""]
     L += [f"- {k}: `{json.dumps(v)}`" for k, v in prov.items() if k != "record"]
-    L += ["", "## Results against the nominal bounds", "",
+    L += ["", "## Results against the 4.096 MHz nominal bounds", "",
+          "Acquisition requires a nominal forced full step. The OTA limits also require both DAC "
+          "reversals, the four DC stops and the limiting stopped transfer from the full sweeps. "
+          "A measured excess fails even when other transfers are outstanding.", "",
           "| Check | Bound | Measured | Result |", "|---|---|---|---|"]
     L += [f"| {a} | {b} | {c} | {e} |" for a, b, c, e in rows]
-    L += ["", "## Limiting steps (forced acquisition and nominal-clock stopped transfers)", "",
+    rate = clocks.get("settle")
+    rate_text = f"{rate/1e6:g} MHz" if rate is not None else "source clock unrecorded"
+    L += ["", f"## Forced-step measurements ({rate_text})", "",
           "| Quantity | Step | Error | ppm | Bench / clock / phase | y | DAC reversal |",
           "|---|---:|---:|---:|---|---:|---|"]
     for key, r in settle.items():
@@ -145,16 +170,18 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
                      f"{r['ppm']:.2f} | {r['case']} / {r['clock']} / {r['phase']} | {r['y']:+d} | "
                      f"{'yes' if r['dac_reversal'] else 'no'} |")
     if stops:
-        L += ["", "### Stopped phase-two transfers", "",
-              "| Case | Stage | Previous / current DAC | Demanded mV | Dynamic ppm | Finite-gain ppm |",
-              "|---|---:|---|---:|---:|---:|"]
+        L += ["", "## Stopped phase-two transfers", "",
+              "| Case | Source clock (MHz) | Stage | Previous / current DAC | Demanded mV | Dynamic ppm | Finite-gain ppm |",
+              "|---|---:|---:|---|---:|---:|---:|"]
         for r in stops:
             absolute = abs(r["step_v"])
             def relative(key):
                 if absolute == 0:
                     return "zero demand"
                 return f"{abs(r[key])*1e6/absolute:.2f}"
-            L.append(f"| {r['case']} | {r['stage']} | {r['previous_y']:+d} / {r['y']:+d} | "
+            rate = clocks.get(r["case"])
+            mhz = f"{rate/1e6:g}" if rate is not None else "unrecorded"
+            L.append(f"| {r['case']} | {mhz} | {r['stage']} | {r['previous_y']:+d} / {r['y']:+d} | "
                      f"{r['step_v']*1000:+.4f} | {relative('res_v')} | {relative('gainerr_v')} |")
     L += ["", "Phase start is the measured rising edge of p1e or p2e. "
           "The evaluation and reference are 110 ns and 400 ns after that edge. "
@@ -202,6 +229,27 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
     return "\n".join(L), failed
 
 
+def write_bitstream(path, bits):
+    """Bind the replay input to the latch samples extracted from a verified run."""
+    first = int(round(d.RST_END/d.T)) + 1
+    data = "".join(f"{b}\n" for b in bits[first:]).encode("ascii")
+    path.write_bytes(data)
+    return hashlib.sha256(data).hexdigest()
+
+
+def write_provenance_and_replay(out, prov, bit_hashes):
+    """Publish the verified simulation identity before replaying a full record's bits."""
+    (out/"provenance.json").write_text(json.dumps(prov, indent=1, allow_nan=False) + "\n")
+    if prov["scope"] == "benches only":
+        return {}
+    manifest = {"record": prov["record"], "netlist_sha256": prov["netlist_sha256"],
+                "bitstream_sha256": bit_hashes}
+    (out/"bitstreams.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    subprocess.run([sys.executable, str(d.ROOT/"verification/replay_circuit.py"),
+                    str(out), str(out/"replay.json")], check=True)
+    return json.loads((out/"replay.json").read_text())
+
+
 def main(bench, sweep=None):
     units, reference, run_info = evidence.verify_runs(bench, sweep)
     generator = d.ROOT / "design/gen_netlist.py"
@@ -213,16 +261,17 @@ def main(bench, sweep=None):
     stops = [r for n in units if n.startswith("stop_")
              for r in loaded.trace(n, units[n]/f"{n}.txt")]
     ranges = [r for n in loaded.RANGES if n in units for r in loaded.trace(n, units[n]/f"{n}.txt")]
-    settle = analyze_settle.summary(rows, stops)
+    settle = analyze_settle.summary(rows)
     clock = analyze_benches.clock(units["clock"]/"clock.txt")
     static = {f"stage{stage}_{key}": value
               for stage, name in ((1, "static"), (2, "static2"))
               for key, value in analyze_benches.static(units[name]/f"{name}.txt").items()}
     prov = dict(record=rid, utc=now.isoformat(), analysis_commit=head, netlist_generator_sha256=sha(generator), **run_info,
                 scope="full" if sweep else "benches only",
+                rtl_sha256=sha(d.ROOT/"rtl/sinc3_decimator.v") if sweep else None,
                 tuple=dict(mos="mos_tt", mim="cap_typ", res="res_typ", temp_c=27,
-                           vdda_v=d.VDD, vddd_v=d.VDD, fclk_hz=d.FCLK))
-    sweeps, replay = {}, {}
+                           vdda_v=d.VDD, vddd_v=d.VDD))
+    sweeps, bit_hashes = {}, {}
     with tempfile.TemporaryDirectory(dir=EXP) as scratch:
         out = pathlib.Path(scratch)/rid
         out.mkdir()
@@ -237,19 +286,15 @@ def main(bench, sweep=None):
                 for f in ("samples", "held", "extrema"):
                     gz(unit/f"{f}.txt", out/f"{name}.{f}.txt.gz")
                 if name in ("dc_p50", "dc_m50"):
-                    first = int(round(d.RST_END/d.T)) + 1
-                    (out/f"bits_{name}.txt").write_text("".join(f"{b}\n" for b in bits[first:]))
+                    path = out/f"bits_{name}.txt"
+                    bit_hashes[path.name] = write_bitstream(path, bits)
             else:
                 gz(unit/f"{name}.txt", out/f"{name}.txt.gz")
-        if sweep:
-            if (sweep/"short.report.json").exists():
-                for fname in ("short.report.json", "short.request.json"):
-                    shutil.copyfile(sweep/fname, out/fname)
-            subprocess.run([sys.executable, str(d.ROOT/"verification/replay_circuit.py"),
-                            str(out), str(out/"replay.json")], check=True)
-            replay = json.loads((out/"replay.json").read_text())
-            prov["rtl_sha256"] = sha(d.ROOT/"rtl/sinc3_decimator.v")
-        for file, data in (("provenance", prov), ("settle", dict(summary=settle, phases=rows, stops=stops)),
+        if sweep and (sweep/"short.report.json").exists():
+            for fname in ("short.report.json", "short.request.json"):
+                shutil.copyfile(sweep/fname, out/fname)
+        replay = write_provenance_and_replay(out, prov, bit_hashes)
+        for file, data in (("settle", dict(summary=settle, phases=rows, stops=stops)),
                            ("benches", dict(clock=clock, static=static, range_walk=ranges)), ("sweeps", sweeps)):
             (out/f"{file}.json").write_text(json.dumps(data, indent=1, allow_nan=False) + "\n")
         report, failed = render(prov, settle, clock, static, sweeps, replay, ranges, stops)

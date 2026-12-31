@@ -71,7 +71,8 @@ def worst(rows, step_key, err_key, *, full_step=None):
             "steps_counted": len(candidates)}
 
 
-def summary(rows, stops):
+def summary(rows):
+    """Worst measurements in the forced sequence at its own source clock."""
     out = {"eval_after_phase_start_s": T_EVAL, "reference_after_phase_start_s": T_REF}
     for name in ("Cin", "Cdac1", "Cs2", "Cdac2"):
         # DR-0001 specifies acquisition relative to a full step on the capacitor.
@@ -80,7 +81,6 @@ def summary(rows, stops):
     for s in (1, 2):
         tests = [dict(r, step_v=r[f"int{s}_ideal_v"], res_v=r[f"int{s}_res_v"],
                       gainerr_v=r[f"int{s}_gainerr_v"]) for r in rows if r["phase"] == 2]
-        tests.extend(r for r in stops if r["stage"] == s)
         out[f"dynamic_int{s}"] = worst(tests, "step_v", "res_v")
         out[f"finite_gain_int{s}"] = worst(tests, "step_v", "gainerr_v")
         out[f"peak_int{s}_v"] = max(abs(r[f"int{s}_end_v"]) for r in rows if r["phase"] == 2)

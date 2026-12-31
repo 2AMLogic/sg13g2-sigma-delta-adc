@@ -1,10 +1,12 @@
 """Regression tests for the nominal evidence gates. No PDK installation required."""
 
 import json
+import shutil
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -60,18 +62,78 @@ class NominalEvidence(unittest.TestCase):
                        transfer_v=1e-6, cm_v=.6)
                   for name, sign in loaded.RANGES.items() for stage in (1, 2)]
         sweeps = {"dc_p65": data("sweeps.json")["dc_p65"]}
-        stops = [dict(case="stop", stage=2, previous_y=-y, y=y, dac_reversal=True, step_v=.0018,
-                      res_v=0, gainerr_v=0) for y in (-1, 1)]
         args = (data("provenance.json"), settle, benches["clock"], benches["static"],
-                sweeps, data("replay.json"), ranges, stops)
-        _, failed = make_record.render(*args)
-        # A slow-clock acquisition result never counts as a pass.
-        self.assertEqual(len(failed), 1)
-        self.assertIn("Acquisition residual", failed[0])
+                sweeps, data("replay.json"), ranges, [])
+        _, baseline = make_record.render(*args)
+        self.assertFalse(any("loaded charge transfer" in check for check in baseline))
         sweeps["dc_p65"]["int1_resid_max_uv"] = 100_000
         _, failed = make_record.render(*args)
-        self.assertEqual(len(failed), 2)
-        self.assertIn("Stage 1 loaded charge transfer", failed[1])
+        self.assertEqual(set(failed) - set(baseline),
+                         {"Stage 1 loaded charge transfer and overload (including startup)"})
+
+    def test_clock_recorded_for_each_verified_deck(self):
+        with TemporaryDirectory() as tmp:
+            for name in (*evidence.BENCH_DECKS, *loaded.STOPS, *loaded.RANGES, *decks.CASES,
+                         "stop_sin1k_65_82"):
+                with self.subTest(name=name):
+                    deck = Path(tmp)/f"{name}.spice"
+                    deck.write_text(evidence.expected_deck(name))
+                    expected = {"settle": 1e6, "static": None, "static2": None}
+                    self.assertEqual(evidence.clock_hz(deck), expected.get(name, decks.FCLK))
+
+    def test_nominal_grades_exclude_the_archived_slow_clock_measurements(self):
+        record = next(replay_circuit.CORNERS.glob("20261231-033912-*"))
+        data = json.loads((record/"settle.json").read_text())
+        forced = analyze_settle.summary(data["phases"])
+        self.assertEqual(forced, data["summary"])
+        self.assertAlmostEqual(forced["finite_gain_int1"]["ppm"], 24.59, places=2)
+        clocks = {"settle": evidence.clock_hz(record/"settle.spice")}
+        rows = make_record.settling_bounds(forced, {}, [], clocks)
+        for name, bound, measured, grade in rows:
+            with self.subTest(name=name):
+                self.assertEqual((measured, grade), ("unmeasured", "incomplete"))
+
+        # Only the nominal stage-two stop contributes to its OTA rows. A known
+        # violation fails even when the other required measurements are missing.
+        stop = dict(case="stop_p25", stage=2, clock=25, phase=2, previous_y=1, y=1,
+                    dac_reversal=False, vin_sign=1, step_v=-.001, res_v=4e-9, gainerr_v=60e-9)
+        clocks[stop["case"]] = decks.FCLK
+        rows = {n: (m, g) for n, _, m, g in make_record.settling_bounds(forced, {}, [stop], clocks)}
+        self.assertEqual(rows["Stage 2 dynamic residual, 10 + 100 ns"],
+                         ("4.00 ppm (stop_p25, clock 25)", "incomplete"))
+        self.assertEqual(rows["Stage 2 finite-gain error"], ("60.00 ppm (stop_p25, clock 25)", "**FAIL**"))
+        self.assertEqual(rows["Stage 1 finite-gain error"], ("unmeasured", "incomplete"))
+        clocks[stop["case"]] = 1e6
+        rows = make_record.settling_bounds(forced, {}, [stop], clocks)
+        self.assertTrue(all(g == "incomplete" for _, _, _, g in rows))
+
+    def test_nominal_pass_requires_the_limiting_stop_for_each_stage(self):
+        full_step = dict(case="settle", clock=16, ppm=2.)
+        forced = {f"acquisition_{cap}": full_step for cap in ("Cin", "Cdac1", "Cs2", "Cdac2")}
+        forced.update({f"{metric}_int{s}": full_step for s in (1, 2) for metric in ("dynamic", "finite_gain")})
+        step = dict(clock=25, step_v=.01, previous_y=-1, y=1)
+        sweeps = {c: {f"int{s}_smallest_all": step for s in (1, 2)} for c in decks.CASES}
+        sweeps["dc_p65"]["int1_smallest_all"] = dict(step, step_v=.001)
+        limiting = dict(clock=82, step_v=-92.51e-6, previous_y=1, y=1)
+        sweeps["sin1k_65"]["int2_smallest_all"] = limiting
+        stops = [dict(case=case, clock=clock, stage=stage, phase=2, step_v=.001,
+                      y=sign, previous_y=-sign, dac_reversal=True, vin_sign=sign,
+                      res_v=3e-9, gainerr_v=2e-8)
+                 for case, (sign, clock) in loaded.STOPS.items() for stage in (1, 2)]
+        sine = dict(limiting, case="stop_sin1k_65_82", stage=2, phase=2, dac_reversal=False,
+                    vin_sign=1, res_v=1e-10, gainerr_v=2e-9)
+        stops.append(sine)
+        clocks = dict.fromkeys(["settle", *sweeps, *(r["case"] for r in stops)], decks.FCLK)
+
+        def grades():
+            return {name: grade for name, _, _, grade in make_record.settling_bounds(forced, sweeps, stops, clocks)}
+
+        self.assertEqual(set(grades().values()), {"pass"})
+        sine.update(step_v=-92e-6, previous_y=-1, dac_reversal=True)
+        result = grades()
+        self.assertEqual(result["Stage 1 finite-gain error"], "pass")
+        self.assertEqual(result["Stage 2 dynamic residual, 10 + 100 ns"], "incomplete")
+        self.assertEqual(result["Stage 2 finite-gain error"], "incomplete")
 
     def test_1khz_requires_a_contiguous_period_after_reset(self):
         cases = [c for c in decks.CASES.values() if c[2] == 1000]
@@ -157,11 +219,25 @@ class NominalEvidence(unittest.TestCase):
         dc = dict(case="stop_p25", clock=25, stage=2, step_v=-1.85e-3, y=1, previous_y=-1)
         gap, = make_record.uncovered_transfers(sweeps, [dc])
         self.assertEqual((gap["stage"], gap["stop"]), (2, "stop_sin1k_65_82"))
-        matching = dict(row, case="stop_sin1k_65_82", stage=2, step_v=-92.57e-6)
-        self.assertEqual(make_record.uncovered_transfers(sweeps, [dc, matching]), [])
-        for change in (dict(previous_y=-1), dict(step_v=-95e-6), dict(stage=1)):
-            self.assertEqual(len(make_record.uncovered_transfers(
-                sweeps, [dc, dict(matching, **change)])), 1, change)
+        for step_v in (-92.00e-6, -92.57e-6):
+            matching = dict(row, case="stop_sin1k_65_82", stage=2, step_v=step_v)
+            self.assertEqual(make_record.uncovered_transfers(sweeps, [dc, matching]), [])
+            for change in (dict(previous_y=-1), dict(y=-1), dict(step_v=-step_v),
+                           dict(stage=1), dict(clock=81), dict(case="stop_sin8k_65_82"),
+                           dict(step_v=-90e-6), dict(step_v=-95e-6)):
+                with self.subTest(step_v=step_v, change=change):
+                    self.assertEqual(make_record.uncovered_transfers(sweeps, [dc, dict(matching, **change)]),
+                                     [gap])
+
+    def test_tied_limiting_dc_trajectories_each_need_their_matching_stop(self):
+        row = dict(clock=25, step_v=.001, y=1, previous_y=-1)
+        sweeps = {"dc_p65": {"int1_smallest_all": row},
+                  "dc_m65": {"int1_smallest_all": dict(row, step_v=-.001)}}
+        positive = dict(row, stage=1, case="stop_p25")
+        negative = dict(row, stage=1, case="stop_m25", step_v=-.001)
+        gap, = make_record.uncovered_transfers(sweeps, [positive])
+        self.assertEqual(gap["stop"], "stop_dc_m65_25")
+        self.assertEqual(make_record.uncovered_transfers(sweeps, [positive, negative]), [])
 
     def test_forced_bench_keeps_the_comparator_load(self):
         self.assertIn("XCMP o2p o2n p1 ibcmp latch latchb vdd 0 comparator",
@@ -224,11 +300,16 @@ class NominalEvidence(unittest.TestCase):
             netlist.write_text("new")
             corners = root/"corners"
             for name, text in (("1-current", "new"), ("2-stale", "old"), ("3-nobits", "new")):
-                (corners/name).mkdir(parents=True)
-                (corners/name/netlist.name).write_text(text)
+                record = corners/name
+                record.mkdir(parents=True)
+                (record/netlist.name).write_text(text)
+                prov = {"record": name, "netlist_sha256": sha(record/netlist.name)}
+                (record/"provenance.json").write_text(json.dumps(prov))
                 if name != "3-nobits":
                     for bits in replay_circuit.BITS:
-                        (corners/name/bits).write_text("1\n")
+                        (record/bits).write_text("1\n")
+                    manifest = dict(prov, bitstream_sha256={n: sha(record/n) for n in replay_circuit.BITS})
+                    (record/"bitstreams.json").write_text(json.dumps(manifest))
             self.assertEqual(replay_circuit.select(corners, netlist), (corners/"1-current", True))
             with self.assertRaisesRegex(SystemExit, "not simulated from the current"):
                 replay_circuit.select(corners, netlist, record=corners/"2-stale")
@@ -237,6 +318,60 @@ class NominalEvidence(unittest.TestCase):
                 replay_circuit.select(corners, netlist)
             self.assertEqual(replay_circuit.select(corners, netlist, allow_superseded=True),
                              (corners/"2-stale", False))
+
+    def test_replay_rejects_mixed_record_even_with_historical_opt_in(self):
+        historical = next(replay_circuit.CORNERS.glob("20261230-222418-*"))
+        with TemporaryDirectory() as tmp:
+            record = Path(tmp)/"copy"
+            record.mkdir()
+            for name in (*replay_circuit.BITS, "provenance.json", "bitstreams.json"):
+                shutil.copyfile(historical/name, record/name)
+            shutil.copyfile(decks.NETLIST, record/decks.NETLIST.name)
+            for allow in (False, True):
+                with self.assertRaisesRegex(SystemExit, "archived netlist differs"):
+                    replay_circuit.select(record=record, allow_superseded=allow)
+
+            original = historical/decks.NETLIST.name
+            shutil.copyfile(original, record/original.name)
+            self.assertEqual(replay_circuit.select(netlist=original, record=record), (record, True))
+            for bits in replay_circuit.BITS:
+                with self.subTest(bits=bits):
+                    (record/bits).write_text("0\n")
+                    for allow in (False, True):
+                        with self.assertRaisesRegex(SystemExit, f"{bits} differs"):
+                            replay_circuit.select(netlist=original, record=record, allow_superseded=allow)
+                    shutil.copyfile(historical/bits, record/bits)
+
+            prov = json.loads((record/"provenance.json").read_text())
+            prov["record"] = "another-run"
+            (record/"provenance.json").write_text(json.dumps(prov))
+            with self.assertRaisesRegex(SystemExit, "bitstream manifest differs"):
+                replay_circuit.select(record=record, allow_superseded=True)
+            (record/"provenance.json").write_text("{")
+            with self.assertRaisesRegex(SystemExit, "no verified circuit bitstreams"):
+                replay_circuit.select(Path(tmp), allow_superseded=True)
+
+    def test_recorder_passes_verified_identity_to_strict_replay(self):
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            netlist = out/decks.NETLIST.name
+            netlist.write_text("test fixture")
+            hashes = {}
+            for name, bit in zip(replay_circuit.BITS, (1, 0), strict=True):
+                hashes[name] = make_record.write_bitstream(out/name, [1 - bit]*9 + [bit]*3)
+                self.assertEqual((out/name).read_text(), f"{bit}\n"*3)
+            prov = dict(record="test", scope="full", netlist_sha256=sha(netlist))
+
+            def check_inputs(command, *, check):
+                self.assertTrue(check)
+                self.assertEqual(command[2:], [str(out), str(out/"replay.json")])
+                self.assertEqual(replay_circuit.select(netlist=netlist, record=out), (out, True))
+                (out/"replay.json").write_text('{"tested": true}')
+            with patch.object(make_record.subprocess, "run", side_effect=check_inputs):
+                self.assertEqual(make_record.write_provenance_and_replay(out, prov, hashes), {"tested": True})
+                (out/replay_circuit.BITS[0]).write_text("1\n")
+                with self.assertRaisesRegex(SystemExit, "differs from its recorded digest"):
+                    make_record.write_provenance_and_replay(out, prov, hashes)
 
 
 if __name__ == "__main__":

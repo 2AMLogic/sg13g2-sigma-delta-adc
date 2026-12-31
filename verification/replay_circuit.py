@@ -10,10 +10,9 @@ not evidence about the current circuit. A record whose netlist differs is refuse
 """
 
 import hashlib
+import json
 import sys
 from pathlib import Path
-
-from cocotb_tools.runner import get_results, get_runner
 
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build" / "replay"
@@ -22,27 +21,51 @@ NETLIST = HERE.parent / "design" / "sd2_modulator.spice"
 BITS = ("bits_dc_p50.txt", "bits_dc_m50.txt")
 
 
-def matches(record, netlist):
-    """True if the record's copy of the simulated netlist is the given one."""
-    copy = record / netlist.name
-    return (copy.is_file() and hashlib.sha256(copy.read_bytes()).digest()
-            == hashlib.sha256(netlist.read_bytes()).digest())
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verified_netlist(record, netlist_name):
+    """Verify the two replay inputs against the circuit identified by the simulation."""
+    provenance = json.loads((record / "provenance.json").read_text())
+    simulated = provenance["netlist_sha256"]
+    if sha256(record / netlist_name) != simulated:
+        raise ValueError("archived netlist differs from simulation provenance")
+    manifest = json.loads((record / "bitstreams.json").read_text())
+    if manifest["record"] != provenance["record"] or manifest["netlist_sha256"] != simulated:
+        raise ValueError("bitstream manifest differs from simulation provenance")
+    for name in BITS:
+        if sha256(record / name) != manifest["bitstream_sha256"][name]:
+            raise ValueError(f"{name} differs from its recorded digest")
+    return simulated
 
 
 def select(corners=CORNERS, netlist=NETLIST, record=None, allow_superseded=False):
-    """Return (record directory, whether it was simulated from the current netlist)."""
-    if record is None:
-        found = [p for p in sorted(corners.iterdir(), reverse=True)
-                 if all((p / name).is_file() for name in BITS)]
-        if not found:
-            raise SystemExit(f"replay: no record under {corners} holds circuit bits")
-        record = next((p for p in found if matches(p, netlist)), found[0])
-    current = matches(record, netlist)
-    if not current and not allow_superseded:
-        raise SystemExit(f"replay: {record.name} was not simulated from the current {netlist.name}; "
-                         "no current circuit bits to replay (--allow-superseded runs a "
-                         "decimator-only regression on the old bits)")
-    return record, current
+    """Prefer the newest verified current pair, with an opt-in historical fallback."""
+    current = sha256(netlist)
+    candidates = [record] if record is not None else (
+        p for p in sorted(corners.iterdir(), reverse=True) if all((p / n).is_file() for n in BITS))
+    historical = None
+    for candidate in candidates:
+        try:
+            simulated = verified_netlist(candidate, netlist.name)
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            message = f"replay: invalid record {candidate}: {exc}"
+            if record is not None:
+                raise SystemExit(message) from exc
+            print(message, file=sys.stderr)
+            continue
+        if simulated == current:
+            return candidate, True
+        if historical is None:
+            historical = candidate
+    if historical is None:
+        raise SystemExit(f"replay: no verified circuit bitstreams under {corners}")
+    if allow_superseded:
+        return historical, False
+    raise SystemExit(f"replay: {historical.name} was not simulated from the current {netlist.name}; "
+                     "no current circuit bits to replay (--allow-superseded runs a "
+                     "decimator-only regression on the old bits)")
 
 
 def main(argv) -> int:
@@ -56,6 +79,8 @@ def main(argv) -> int:
     env = {"REPLAY_DIR": str(record)}
     if len(argv) > 1:
         env["REPLAY_REPORT"] = str(Path(argv[1]).resolve())
+    from cocotb_tools.runner import get_results, get_runner
+
     runner = get_runner("icarus")
     runner.build(sources=[HERE.parent / "rtl" / "sinc3_decimator.v"],
                  hdl_toplevel="sinc3_decimator", build_dir=BUILD, always=True)

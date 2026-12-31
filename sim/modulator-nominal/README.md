@@ -1,7 +1,7 @@
 # Nominal modulator simulation
 
-The benches exercise the transistor-level modulator at 4.096 MHz, MOS TT, typical
-MIM and resistors, 27 °C and 1.20 V. The first record, `20261230-222418-b615a77`,
+The nominal target is 4.096 MHz, MOS TT, typical MIM and resistors, 27 °C
+and 1.20 V. The first record, `20261230-222418-b615a77`,
 predates the small-step, held-charge and loaded-range checks below. Its analog
 pass table is superseded by the [corrected measurements](records/20261231-001853-711e54b.md).
 Subsequent [tight settling and startup diagnostics](records/20261231-022429-6e84a92.md)
@@ -12,7 +12,7 @@ The [1 MHz forced-settling bench](records/20261231-033912-58c28ec.md) is a slow-
 | Bench | Measurement |
 |---|---|
 | `clock` | Non-overlap at the driven switch gates and time-integrated VDD current |
-| `settle` | Full-step acquisition and forced large-signal transfers with a 400 ns reference in the same phase, with the physical comparator loading stage two |
+| `settle` | 1 MHz diagnostic of full-step acquisition and forced large-signal transfers with a 400 ns reference in the same phase, with the physical comparator loading stage two |
 | `stop_{p,m}{25,31}` | Full modulator with its physical latch and ±0.65 D DC input. Only the final phase 2 is extended, on the indicated zero-based clock |
 | `range_{p,m}` | Monotonic walk from reset with ±0.65 D input, opposite DAC polarity, both stages loaded, switched CMFB and the physical comparator on stage two |
 | `static`, `static2` | Diagnostic DC gain of each amplifier with continuous common-mode feedback |
@@ -55,10 +55,17 @@ allocations) and ±50 mV of common-mode error. For the overload sweeps it
 compares the entire startup and running waveforms against that range, and
 checks the largest loaded transfer residual against 70 ppm of a full step.
 The individual 10 and 50 ppm OTA limits still use the demanded step.
-A full record also takes the smallest demand of each stage over all sweeps.
-Unless a stopped transfer is at least that small, or replays that case and clock
-with the same DAC history and held demand, the stage's component results are
-incomplete.
+For each stage, the recorder finds the smallest absolute held demand across
+all nominal sweeps. Each limiting trajectory requires a stop at the same case
+and clock, with the same previous and current DAC decisions and a signed demand
+within 1% of the sweep value. A missing stop leaves that stage incomplete.
+
+The recorder reads each verified deck's source frequency into `bench_fclk_hz`
+in `provenance.json`. DC gain sweeps have a null frequency. The 4.096 MHz
+bounds use measurements at that frequency, including nominal stopped transfers.
+The forced-step table reports the 1 MHz acquisition and OTA measurements as
+diagnostics. A nominal excess fails its bound even if other required transfers
+are still missing.
 
 ## Run and record
 
@@ -99,7 +106,10 @@ revision against local run receipts or the batch worker report before publishing
 under `records/` and `corners/`. `python verification/replay_circuit.py` replays
 the circuit bits of the newest record simulated from the current netlist, and
 fails when there are none. No such bits exist yet; `--allow-superseded` (used by
-CI) replays the older bits as a decimator-only regression.
+CI) replays the older bits as a decimator-only regression. Replay verifies the
+archived netlist against simulation provenance and checks each polarity against
+`bitstreams.json`, which identifies the run, simulated netlist and digest of
+each extracted stream. Historical replay requires the same record integrity.
 
 The local runner rejects explicit simulation errors, zero data rows, missing
 output files and truncated transients. The stopped transfer and sweep analysis

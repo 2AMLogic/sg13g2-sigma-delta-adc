@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 
 import benches
 import decks as d
@@ -18,6 +19,16 @@ def expected_deck(name):
     if name.startswith("stop_") or name in loaded.RANGES:
         return loaded.deck(name)
     return d.sweep_deck(name)
+
+
+def clock_hz(deck):
+    """Read the source period in seconds from a verified generated transient deck."""
+    if deck.stem in ("static", "static2"):
+        return None  # DC sweep
+    pulse = re.search(r"^Vclk clk 0 pulse\(([^)]*)\)$", deck.read_text(), re.MULTILINE)
+    if pulse is None:
+        raise ValueError(f"{deck}: missing generated source clock")
+    return 1 / float(pulse[1].split()[6])
 
 
 def verify_hash(path, expected):
@@ -84,6 +95,7 @@ def verify_runs(bench, sweep=None):
                 raise ValueError("short: unexpected worker PDK")
             versions.add(pdk["install"]["version"])
             job = remote["job_id"]
+    bench_clocks = {}
     for name, unit in units.items():
         if name in batch_units:
             receipt = batch_units[name]
@@ -93,10 +105,11 @@ def verify_runs(bench, sweep=None):
                 raise ValueError(f"{name}: unexpected local PDK")
             versions.add(receipt["pdk_version"])
         verify_unit(unit, netlist, receipt, batch=name in batch_units)
+        bench_clocks[name] = clock_hz(unit/f"{name}.spice")
         engines.add(receipt["engine_version"])
     pin = json.loads((d.ROOT/"sim/toolchain.json").read_text())["pdk_version"]
     if versions != {pin}:
         raise ValueError(f"Inconsistent or unpinned simulator PDK revisions: {versions}")
     return units, reference, {"netlist_sha256": netlist, "pdk_variant": "ihp-sg13g2",
                               "pdk_version": versions.pop(), "simulators": sorted(engines),
-                              "batch_job": job, "unmeasured_benches": missing}
+                              "batch_job": job, "bench_fclk_hz": bench_clocks, "unmeasured_benches": missing}

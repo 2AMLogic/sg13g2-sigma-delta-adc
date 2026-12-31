@@ -61,7 +61,11 @@ one negative DC input, +/-0.50 D) into the RTL with cocotb + Icarus.
 
 The test requires `dout_valid` after exactly each 128th accepted bit, every word
 equal to the FIR reference on the same bits, and settled words within 500 codes
-of +/-16384 with the sign of the input. CI runs it on the newest record.
+of +/-16384 with the sign of the input. Replay checks the simulated netlist
+digest, archived schematic and digests of both bitstreams before invoking
+Icarus. By default it requires a record for the current design. CI uses
+`--allow-superseded` to exercise the decimator on the historical pair while
+current-circuit captures are pending on #3.
 
 ## DR-0001 model replay
 
