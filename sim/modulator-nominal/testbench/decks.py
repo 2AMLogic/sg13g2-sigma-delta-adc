@@ -12,6 +12,9 @@ import shutil
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+from design.gen_netlist import DAC_PHASES
+
 NETLIST = ROOT / "design" / "sd2_modulator.spice"
 FCLK = 4.096e6
 T = 1 / FCLK
@@ -40,6 +43,31 @@ PLATES = {"input1": ("bi", "t1"), "dac1": ("bd", "t1"),
 
 PINS = ["s1p", "s1n", "s2p", "s2n", "o1p", "o1n", "o2p", "o2n"]
 NODE = {p: f"v(x.xl.{p})" if p[0] == "s" else f"v(x.{p})" for p in PINS}
+
+
+def dac_target(stage, y):
+    """Differential DAC bottom-plate voltage during integration.
+
+    If the selected reference was already acquired in phase one, both
+    bottom plates connect to VCM in phase two. Its held voltage includes
+    the reference charge and must not be subtracted a second time.
+    """
+    return y * D if DAC_PHASES[stage - 1] == 2 else 0.0
+
+
+def reset_nodeset(loop, output):
+    """OP solver hints for the reset common-mode servo, not imposed voltages."""
+    nodes = [f"v({loop}s{s}{q})=0.6 v({output}o{s}{q})=0.6"
+             for s in (1, 2) for q in "pn"]
+    nodes += [f"v({loop}xa{s}.x1{q})=0.756" for s in (1, 2) for q in "pn"]
+    nodes += [f"v({loop}xa{s}.c{n})=0.35" for s in (1, 2) for n in (1, 2)]
+    return ".nodeset " + " ".join(nodes) + "\n"
+
+
+def complete_transient(tstop):
+    """Abort instead of publishing a truncated waveform after a failed solve."""
+    return [f"if time[length(time)-1] < {tstop - 1e-14:.15e}",
+            "echo Incomplete transient", "quit 1", "end"]
 
 
 def sources(vdiff_expr_p, vdiff_expr_n):
@@ -87,15 +115,23 @@ quit
 """
 
 
-def sweep_deck(name):
-    kind, amp, freq, clocks = CASES[name]
+def stimulus(name):
+    kind, amp, freq, _ = CASES[name]
     half = amp * D / 2
     if kind == "dc":
-        p, n = f"{0.6 + half:.6f}", f"{0.6 - half:.6f}"
-    else:
-        phase = (90 - 360 * freq * RST_END) % 360
-        p = f"sin(0.6 {half:.6f} {freq:g} 0 0 {phase:.6f})"
-        n = f"sin(0.6 {-half:.6f} {freq:g} 0 0 {phase:.6f})"
+        return f"{0.6 + half:.6f}", f"{0.6 - half:.6f}"
+    phase = (90 - 360 * freq * RST_END) % 360
+    return (f"sin(0.6 {half:.6f} {freq:g} 0 0 {phase:.6f})",
+            f"sin(0.6 {-half:.6f} {freq:g} 0 0 {phase:.6f})")
+
+
+def sweep_deck(name, *, clocks=None):
+    kind, amp, freq, full_clocks = CASES[name]
+    clocks = full_clocks if clocks is None else clocks
+    if not FIRST < clocks <= full_clocks:
+        raise ValueError(f"{name}: invalid diagnostic capture length")
+
+    p, n = stimulus(name)
     tstop = clocks * T
     step = T / 12
     save = " ".join(NODE.values())
@@ -104,8 +140,7 @@ def sweep_deck(name):
     gates = [f"v(x.{name})" for name in GATES]
     body = [f"save {save} v(dout) v(vinp) v(vinn) {' '.join(plate_nodes + gates)}",
             f"tran {step:.12e} {tstop:.9e} 0 4n"]
-    body += [f"if time[length(time)-1] < {tstop - 1e-15:.15e}",
-             "echo Incomplete transient", "quit 1", "end"]
+    body += complete_transient(tstop)
     body += ["let d1 = v(x.o1p)-v(x.o1n)", "let d2 = v(x.o2p)-v(x.o2n)"]
     windows = {"start": (0, RST_END + 8 * T), "run": (RST_END + 8 * T, tstop)}
     measurements = []
@@ -142,6 +177,7 @@ def sweep_deck(name):
             + f"Vclk clk 0 pulse(0 {VDD} {T0:g} 0.2n 0.2n {T / 2 - 0.2e-9:.9e} {T:.12e})\n"
             + f"Vrst rst 0 pwl(0 {VDD} {RST_END:g} {VDD} {RST_END + 1e-9:.9e} 0)\n"
             + f"X vinp vinn vrefp vrefn vcm clk rst dout doutb vdd 0 sd2_modulator\n"
+            + reset_nodeset("x.xl.", "x.")
             + ".option method=gear reltol=1e-3 bypass=1\n"
             + control("\n".join(body)))
 

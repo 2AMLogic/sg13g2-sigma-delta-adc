@@ -124,11 +124,11 @@ XDC ibcmp ibcmp vss vss sg13_lv_nmos w=10u l=0.5u
 
 * ---- switched-capacitor common-mode feedback ----------------------------
 * ctrl settles to vbias + (sensed CM - target).
-.subckt sccmfb op on ctrl target vbias p1 p1b p2 p2b vdd vss
+.subckt sccmfb op on ctrl target vbias p1 p1b p2 p2b vdd vss refresh=8u
 XC1P op ctrl cap_cmim w=14u l=14u
 XC1N on ctrl cap_cmim w=14u l=14u
-XC2P a c cap_cmim w=8u l=8u
-XC2N b c cap_cmim w=8u l=8u
+XC2P a c cap_cmim w='refresh' l='refresh'
+XC2N b c cap_cmim w='refresh' l='refresh'
 XS1 a target p1 p1b vdd vss tg_small
 XS2 b target p1 p1b vdd vss tg_small
 XS3 c vbias p1 p1b vdd vss tg_small
@@ -137,10 +137,29 @@ XS5 b on p2 p2b vdd vss tg_small
 XS6 c ctrl p2 p2b vdd vss tg_small
 .ends
 
-.subckt amp inp inn outp outn vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b vdd vss
+* During rst, provide a DC path for the SC CMFB control node.
+.subckt cm_reset op on target ctrl vbn rst rstb vdd vss
+XBI vbn en rst rstb vdd vss tg_small
+XBO vss en rstb rst vdd vss tg_small
+XSW drive ctrl rst rstb vdd vss tg_small
+XTAILp tailp en vss vss sg13_lv_nmos w=3u l=0.5u
+XINp diodep op tailp vss sg13_lv_nmos w=10u l=0.5u
+XREFp drive target tailp vss sg13_lv_nmos w=10u l=0.5u
+XPDp diodep diodep vdd vdd sg13_lv_pmos w=12.5u l=0.5u
+XPMp drive diodep vdd vdd sg13_lv_pmos w=12.5u l=0.5u
+XTAILn tailn en vss vss sg13_lv_nmos w=3u l=0.5u
+XINn dioden on tailn vss sg13_lv_nmos w=10u l=0.5u
+XREFn drive target tailn vss sg13_lv_nmos w=10u l=0.5u
+XPDn dioden dioden vdd vdd sg13_lv_pmos w=12.5u l=0.5u
+XPMn drive dioden vdd vdd sg13_lv_pmos w=12.5u l=0.5u
+.ends
+
+.subckt amp inp inn outp outn vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b rst rstb vdd vss
 XO inp inn outp outn x1p x1n c1 c2 vbn vbp vbpc vbnc vdd vss ota
 XCM1 x1p x1n c1 vref1 vbn p1 p1b p2 p2b vdd vss sccmfb
-XCM2 outp outn c2 vcm vbn p1 p1b p2 p2b vdd vss sccmfb
+XCM2 outp outn c2 vcm vbn p1 p1b p2 p2b vdd vss sccmfb refresh=14u
+XINIT1 x1p x1n vref1 c1 vbn rst rstb vdd vss cm_reset
+XINIT2 outp outn vcm c2 vbn rst rstb vdd vss cm_reset
 .ends
 
 * ---- dynamic one-bit latch (StrongARM + SR hold), reused ------------
@@ -176,17 +195,18 @@ XMNBN2 dout doutb vss vss sg13_lv_nmos w=1.5u l=0.13u
 .subckt sd2_loop vinp vinn vrefp vrefn vcm rst y yb p1e p1eb p1 p1b p2e p2eb p2 p2b o1p o1n o2p o2n vbn vbp vref1 vbpc vbnc vdd vss
 XRI rst rstb vdd vss inv
 XRI2 rstb rstd vdd vss inv k=4
+XDEC1 p1 yb y hi1 hib1 lo1 lob1 vdd vss dacdec
 XDEC p2 y yb hi hib lo lob vdd vss dacdec
-XA1 s1p s1n o1p o1n vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b vdd vss amp
-XA2 s2p s2n o2p o2n vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b vdd vss amp
+XA1 s1p s1n o1p o1n vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b rstd rstb vdd vss amp
+XA2 s2p s2n o2p o2n vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b rstd rstb vdd vss amp2
 * -- side p: stage 1
 XCINp t1p bip cap_cmim w=15.81u l=15.81u m=4
 XCD1p t1p bdp cap_cmim w=15.81u l=15.81u m=4
 XSI1p bip vinp p1 p1b vdd vss tg_sw
 XSI2p bip vcm p2 p2b vdd vss tg_sw
-XSD1p bdp vcm p1 p1b vdd vss tg_sw
-XSDHp bdp vrefp hi hib vdd vss tg_sw
-XSDLp bdp vrefn lo lob vdd vss tg_sw
+XSD1p bdp vcm p2 p2b vdd vss tg_sw
+XSDHp bdp vrefp hi1 hib1 vdd vss tg_sw
+XSDLp bdp vrefn lo1 lob1 vdd vss tg_sw
 XST1p t1p vcm p1e p1eb vdd vss tg_sw
 XST2p t1p s1n p2e p2eb vdd vss tg_sw
 XCI1p s1n o1p cap_cmim w=15.81u l=15.81u m=32
@@ -196,9 +216,9 @@ XCS2p t2p bsp cap_cmim w=15.81u l=15.81u m=4
 XCD2p t2p bep cap_cmim w=15.81u l=15.81u m=1
 XSS1p bsp o1p p1 p1b vdd vss tg_sw
 XSS2p bsp vcm p2 p2b vdd vss tg_sw
-XSE1p bep vcm p1 p1b vdd vss tg_sw
-XSEHp bep vrefp hi hib vdd vss tg_sw
-XSELp bep vrefn lo lob vdd vss tg_sw
+XSE1p bep vcm p2 p2b vdd vss tg_sw
+XSEHp bep vrefp hi1 hib1 vdd vss tg_sw
+XSELp bep vrefn lo1 lob1 vdd vss tg_sw
 XST3p t2p vcm p1e p1eb vdd vss tg_sw
 XST4p t2p s2n p2e p2eb vdd vss tg_sw
 XCI2p s2n o2p cap_cmim w=15.81u l=15.81u m=8
@@ -208,9 +228,9 @@ XCINn t1n bin cap_cmim w=15.81u l=15.81u m=4
 XCD1n t1n bdn cap_cmim w=15.81u l=15.81u m=4
 XSI1n bin vinn p1 p1b vdd vss tg_sw
 XSI2n bin vcm p2 p2b vdd vss tg_sw
-XSD1n bdn vcm p1 p1b vdd vss tg_sw
-XSDHn bdn vrefn hi hib vdd vss tg_sw
-XSDLn bdn vrefp lo lob vdd vss tg_sw
+XSD1n bdn vcm p2 p2b vdd vss tg_sw
+XSDHn bdn vrefn hi1 hib1 vdd vss tg_sw
+XSDLn bdn vrefp lo1 lob1 vdd vss tg_sw
 XST1n t1n vcm p1e p1eb vdd vss tg_sw
 XST2n t1n s1p p2e p2eb vdd vss tg_sw
 XCI1n s1p o1n cap_cmim w=15.81u l=15.81u m=32
@@ -220,9 +240,9 @@ XCS2n t2n bsn cap_cmim w=15.81u l=15.81u m=4
 XCD2n t2n ben cap_cmim w=15.81u l=15.81u m=1
 XSS1n bsn o1n p1 p1b vdd vss tg_sw
 XSS2n bsn vcm p2 p2b vdd vss tg_sw
-XSE1n ben vcm p1 p1b vdd vss tg_sw
-XSEHn ben vrefn hi hib vdd vss tg_sw
-XSELn ben vrefp lo lob vdd vss tg_sw
+XSE1n ben vcm p2 p2b vdd vss tg_sw
+XSEHn ben vrefn hi1 hib1 vdd vss tg_sw
+XSELn ben vrefp lo1 lob1 vdd vss tg_sw
 XST3n t2n vcm p1e p1eb vdd vss tg_sw
 XST4n t2n s2p p2e p2eb vdd vss tg_sw
 XCI2n s2p o2n cap_cmim w=15.81u l=15.81u m=8
@@ -237,4 +257,86 @@ XB vbn vbp vref1 vbpc vbnc ibcmp vdd vss bias
 XCK clk p1e p1eb p1 p1b p2e p2eb p2 p2b vdd vss clkgen
 XL vinp vinn vrefp vrefn vcm rst dout doutb p1e p1eb p1 p1b p2e p2eb p2 p2b o1p o1n o2p o2n vbn vbp vref1 vbpc vbnc vdd vss sd2_loop
 XCMP o2p o2n p1 ibcmp dout doutb vdd vss comparator
+.ends
+
+.subckt ota2 inp inn outp outn x1p x1n cmfb1 cmfb2 vbn vbp vbpc vbnc vdd vss
+XMT tail vbp vdd vdd sg13_lv_pmos w=100u l=0.5u ng=10
+XM1 fa inp tail vdd sg13_lv_pmos w=120u l=0.3u ng=10
+XM2 fb inn tail vdd sg13_lv_pmos w=120u l=0.3u ng=10
+XNSAF fa vbn vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+XNSBF fb vbn vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+XNSAC fa cmfb1 vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+XNSBC fb cmfb1 vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+XNCA x1p boost1na fa vss sg13_lv_nmos w=30u l=0.525u ng=4
+XNCB x1n boost1nb fb vss sg13_lv_nmos w=30u l=0.525u ng=4
+XPCA x1p boost1pa ta vdd sg13_lv_pmos w=90u l=0.525u ng=6
+XPCB x1n boost1pb tb vdd sg13_lv_pmos w=90u l=0.525u ng=6
+XPSA ta vbp vdd vdd sg13_lv_pmos w=50u l=0.5u ng=5
+XPSB tb vbp vdd vdd sg13_lv_pmos w=50u l=0.5u ng=5
+X2SA ua x1p vdd vdd sg13_lv_pmos w=200u l=0.2u ng=20
+X2SB ub x1n vdd vdd sg13_lv_pmos w=200u l=0.2u ng=20
+X2CA outp boost2pa ua vdd sg13_lv_pmos w=360u l=0.3u ng=24
+X2CB outn boost2pb ub vdd sg13_lv_pmos w=360u l=0.3u ng=24
+X2NCA outp boost2na ga vss sg13_lv_nmos w=120u l=0.375u ng=8
+X2NCB outn boost2nb gb vss sg13_lv_nmos w=120u l=0.375u ng=8
+X2NSAF ga vbn vss vss sg13_lv_nmos w=24u l=0.5u ng=3
+X2NSBF gb vbn vss vss sg13_lv_nmos w=24u l=0.5u ng=3
+X2NSAC ga cmfb2 vss vss sg13_lv_nmos w=48u l=0.5u ng=6
+X2NSBC gb cmfb2 vss vss sg13_lv_nmos w=48u l=0.5u ng=6
+Xboost1ntail boost1nt vbp vdd vdd sg13_lv_pmos w=100u l=0.5u ng=4 m=2
+Xboost1narep boost1naref fa boost1nt vdd sg13_lv_pmos w=30u l=0.25u ng=6
+Xboost1na boost1na fa boost1nt vdd sg13_lv_pmos w=30u l=0.25u ng=6
+Xboost1nadiode boost1naref boost1naref vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+Xboost1naload boost1na boost1nbref vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+XRboost1na boost1na vbnc vss rppd w=1u l=125u
+Xboost1nbrep boost1nbref fb boost1nt vdd sg13_lv_pmos w=30u l=0.25u ng=6
+Xboost1nb boost1nb fb boost1nt vdd sg13_lv_pmos w=30u l=0.25u ng=6
+Xboost1nbdiode boost1nbref boost1nbref vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+Xboost1nbload boost1nb boost1naref vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+XRboost1nb boost1nb vbnc vss rppd w=1u l=125u
+Xboost1ptail boost1pt vbn vss vss sg13_lv_nmos w=24u l=0.5u ng=4 m=2
+Xboost1parep boost1paref ta boost1pt vss sg13_lv_nmos w=30u l=0.25u ng=6
+Xboost1pa boost1pa ta boost1pt vss sg13_lv_nmos w=30u l=0.25u ng=6
+Xboost1padiode boost1paref boost1paref vdd vdd sg13_lv_pmos w=50u l=0.5u ng=2
+Xboost1paload boost1pa boost1pbref vdd vdd sg13_lv_pmos w=50u l=0.5u ng=2
+XRboost1pa boost1pa vbpc vss rppd w=1u l=125u
+Xboost1pbrep boost1pbref tb boost1pt vss sg13_lv_nmos w=30u l=0.25u ng=6
+Xboost1pb boost1pb tb boost1pt vss sg13_lv_nmos w=30u l=0.25u ng=6
+Xboost1pbdiode boost1pbref boost1pbref vdd vdd sg13_lv_pmos w=50u l=0.5u ng=2
+Xboost1pbload boost1pb boost1paref vdd vdd sg13_lv_pmos w=50u l=0.5u ng=2
+XRboost1pb boost1pb vbpc vss rppd w=1u l=125u
+Xboost2ntail boost2nt vbp vdd vdd sg13_lv_pmos w=100u l=0.5u ng=4 m=2
+Xboost2narep boost2naref ga boost2nt vdd sg13_lv_pmos w=30u l=0.25u ng=6
+Xboost2na boost2na ga boost2nt vdd sg13_lv_pmos w=30u l=0.25u ng=6
+Xboost2nadiode boost2naref boost2naref vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+Xboost2naload boost2na boost2nbref vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+XRboost2na boost2na vbnc vss rppd w=1u l=125u
+Xboost2nbrep boost2nbref gb boost2nt vdd sg13_lv_pmos w=30u l=0.25u ng=6
+Xboost2nb boost2nb gb boost2nt vdd sg13_lv_pmos w=30u l=0.25u ng=6
+Xboost2nbdiode boost2nbref boost2nbref vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+Xboost2nbload boost2nb boost2naref vss vss sg13_lv_nmos w=12u l=0.5u ng=2
+XRboost2nb boost2nb vbnc vss rppd w=1u l=125u
+Xboost2ptail boost2pt vbn vss vss sg13_lv_nmos w=24u l=0.5u ng=4 m=2
+Xboost2parep boost2paref ua boost2pt vss sg13_lv_nmos w=30u l=0.25u ng=6
+Xboost2pa boost2pa ua boost2pt vss sg13_lv_nmos w=30u l=0.25u ng=6
+Xboost2padiode boost2paref boost2paref vdd vdd sg13_lv_pmos w=50u l=0.5u ng=2
+Xboost2paload boost2pa boost2pbref vdd vdd sg13_lv_pmos w=50u l=0.5u ng=2
+XRboost2pa boost2pa vbpc vss rppd w=1u l=125u
+Xboost2pbrep boost2pbref ub boost2pt vss sg13_lv_nmos w=30u l=0.25u ng=6
+Xboost2pb boost2pb ub boost2pt vss sg13_lv_nmos w=30u l=0.25u ng=6
+Xboost2pbdiode boost2pbref boost2pbref vdd vdd sg13_lv_pmos w=50u l=0.5u ng=2
+Xboost2pbload boost2pb boost2paref vdd vdd sg13_lv_pmos w=50u l=0.5u ng=2
+XRboost2pb boost2pb vbpc vss rppd w=1u l=125u
+* Miller compensation: Cc = 2 pF per side with a ~400 ohm rppd nulling resistor
+XRZA x1p za vss rppd w=5u l=7.4u
+XRZB x1n zb vss rppd w=5u l=7.4u
+XCCA outp za cap_cmim w=36.5u l=36.5u
+XCCB outn zb cap_cmim w=36.5u l=36.5u
+.ends
+.subckt amp2 inp inn outp outn vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b rst rstb vdd vss
+XO inp inn outp outn x1p x1n c1 c2 vbn vbp vbpc vbnc vdd vss ota2
+XCM1 x1p x1n c1 vref1 vbn p1 p1b p2 p2b vdd vss sccmfb
+XCM2 outp outn c2 vcm vbn p1 p1b p2 p2b vdd vss sccmfb
+XINIT1 x1p x1n vref1 c1 vbn rst rstb vdd vss cm_reset
+XINIT2 outp outn vcm c2 vbn rst rstb vdd vss cm_reset
 .ends

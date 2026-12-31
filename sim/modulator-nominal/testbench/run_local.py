@@ -20,6 +20,16 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def validate_log(path):
+    with path.open("rb") as log:
+        for line in log:
+            lower = line.lower()
+            if (b"error:" in lower or b"simulation(s) aborted" in lower
+                    or b"incomplete transient" in lower
+                    or b"no. of data rows : 0" in lower):
+                raise ValueError(f"{path.parent}: ngspice reported an incomplete or failed solve")
+
+
 def run(staged, root, name):
     pdk = find_pdk()
     if pdk.version == "unknown" or pdk.variant != "ihp-sg13g2":
@@ -37,9 +47,7 @@ def run(staged, root, name):
         result = subprocess.run(["ngspice", "-b", deck], cwd=unit, env=env,
                                 stdout=log, stderr=subprocess.STDOUT)
     result.check_returncode()
-    with (unit / "stdout.bin").open("rb") as log:
-        if any(b"error:" in line.lower() or b"simulation(s) aborted" in line.lower() for line in log):
-            raise ValueError(f"{unit}: ngspice reported an error")
+    validate_log(unit / "stdout.bin")
     outputs = ["samples.txt", "held.txt", "extrema.txt"] if name in d.CASES else [f"{name}.txt"]
     for filename in outputs:
         if not (unit / filename).stat().st_size:

@@ -9,13 +9,13 @@ import loaded
 from run_local import sha
 
 BENCH_DECKS = {"settle": benches.settle_deck, "clock": benches.clock_deck,
-               "static": benches.static_deck}
+               "static": benches.static_deck, "static2": lambda: benches.static_deck(2)}
 
 
 def expected_deck(name):
     if name in BENCH_DECKS:
         return BENCH_DECKS[name]()
-    if name in loaded.STOPS or name in loaded.RANGES:
+    if name.startswith("stop_") or name in loaded.RANGES:
         return loaded.deck(name)
     return d.sweep_deck(name)
 
@@ -48,7 +48,10 @@ def verify_unit(unit, netlist, receipt, *, batch=False):
 
 
 def verify_runs(bench, sweep=None):
-    names = [*BENCH_DECKS, *loaded.STOPS, *loaded.RANGES]
+    additional_stops = sorted(
+        p.name for p in bench.glob("stop_*")
+        if p.name not in loaded.STOPS and (p/"run.json").is_file())
+    names = [*BENCH_DECKS, *loaded.STOPS, *loaded.RANGES, *additional_stops]
     units = {name: bench/name for name in names}
     missing = []
     if sweep is None:

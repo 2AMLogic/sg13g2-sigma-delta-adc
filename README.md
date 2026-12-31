@@ -32,9 +32,11 @@ Design stage: schematic-sim
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
 **Schematic simulation, nominal tuple only.** The transistor-level modulator
-runs closed-loop at TT, 27 °C, 1.20 V, and its recorded bits replay through the
-decimator RTL. The corrected nominal tests expose stage-two settling and
-finite-gain errors on small transfers. See the [measurements and replay
+has recorded closed-loop TT, 27 °C, 1.20 V captures and a circuit-bit replay
+through the decimator RTL. The original schematic failed the small-step
+settling and loaded-range checks. The revised schematic adds stage-two gain
+boosters, phase-one DAC acquisition and reset common-mode servos. Full nominal
+acceptance of this revision remains pending. See the [measurements and replay
 instructions](sim/modulator-nominal/README.md). PVT and rail sequencing (#9),
 noise and mismatch (#10), and SNDR, dynamic range and power (#11) remain open.
 

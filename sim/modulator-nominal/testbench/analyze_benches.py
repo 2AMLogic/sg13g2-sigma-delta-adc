@@ -7,6 +7,7 @@ import decks as d
 
 CLOCK_NODES = ["p1e", "p1eb", "p1", "p1b", "p2e", "p2eb", "p2", "p2b",
                "hi", "hib", "lo", "lob", "clk", "ivdd"]
+DAC_PHASE1_GATES = ["hi1", "hib1", "lo1", "lob1"]
 VTH = 0.35      # a gate conducts beyond this from its rail (conservative)
 
 
@@ -25,7 +26,11 @@ def intervals(t, on):
 def clock(path):
     a = np.loadtxt(path)
     t = a[:, 0]
-    v = {n: a[:, i + 1] for i, n in enumerate(CLOCK_NODES)}
+    if a.ndim != 2 or a.shape[1] not in (len(CLOCK_NODES) + 1,
+                                       len(CLOCK_NODES) + len(DAC_PHASE1_GATES) + 1):
+        raise ValueError("Invalid clock waveform")
+    nodes = CLOCK_NODES + DAC_PHASE1_GATES if a.shape[1] > len(CLOCK_NODES) + 1 else CLOCK_NODES
+    v = {n: a[:, i + 1] for i, n in enumerate(nodes)}
     keep = t > d.RST_END
     t = t[keep]
     v = {n: x[keep] for n, x in v.items()}
@@ -36,7 +41,10 @@ def clock(path):
             on |= (v[n] < d.VDD - VTH) if inv else (v[n] > VTH)
         return on
 
-    ph1 = conducting([(n, n.endswith("b")) for n in ("p1e", "p1eb", "p1", "p1b")])
+    phase1 = ["p1e", "p1eb", "p1", "p1b"]
+    if "hi1" in v:
+        phase1.extend(DAC_PHASE1_GATES)
+    ph1 = conducting([(n, n.rstrip("1").endswith("b")) for n in phase1])
     ph2 = conducting([(n, n.endswith("b")) for n in
                       ("p2e", "p2eb", "p2", "p2b", "hi", "hib", "lo", "lob")])
     gap12, gap21 = [], []
@@ -53,9 +61,17 @@ def clock(path):
     fall = lambda n: np.array([e for _, e in intervals(t, v[n] > 0.6) if e < t[-1]])
     early = {p: float(np.mean(fall(f"p{p}") - fall(f"p{p}e")[:len(fall(f"p{p}"))]))
              for p in (1, 2)}
+    dac_overlap = 0
+    for suffix in ("", "1"):
+        if f"hi{suffix}" not in v:
+            continue
+        hi = conducting([(f"hi{suffix}", False), (f"hib{suffix}", True)])
+        lo = conducting([(f"lo{suffix}", False), (f"lob{suffix}", True)])
+        dac_overlap += int(np.count_nonzero(hi & lo))
     return {"overlap_samples": int(np.sum(ph1 & ph2)),
-            "min_gap_p1_to_p2_ns": float(min(gap12) * 1e9),
-            "min_gap_p2_to_p1_ns": float(min(gap21) * 1e9),
+            "dac_selector_overlap_samples": dac_overlap,
+            "min_gap_p1_to_p2_ns": float(min(gap12, default=0.) * 1e9),
+            "min_gap_p2_to_p1_ns": float(min(gap21, default=0.) * 1e9),
             "p1_high_ns": float(np.mean(widths("p1")) * 1e9),
             "p2_high_ns": float(np.mean(widths("p2")) * 1e9),
             "early_fall_lead_p1_ns": early[1] * 1e9,

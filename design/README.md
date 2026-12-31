@@ -17,8 +17,9 @@ Devices: `sg13_lv_nmos`, `sg13_lv_pmos`, `cap_cmim`, `rppd`. Top cell:
 | `clkgen` | Two-phase non-overlapping clock from `clk`, with early (`p1e`, `p2e`) falling edges for bottom-plate sampling |
 | `tg_sw`, `tg_small` | Complementary transmission gates (10/30 um and 1/2 um, L = 0.13 um) |
 | `sd2_loop` | Both integrator stages, sampling and integrating capacitors, one-bit DAC |
-| `ota` | Fully differential two-stage amplifier: folded-cascode PMOS input, cascoded PMOS common-source output, 2 pF Miller compensation with a 400 ohm `rppd` nulling resistor |
-| `sccmfb` | Switched-capacitor common-mode feedback, one per amplifier stage |
+| `ota`, `ota2` | Fully differential two-stage amplifiers. Both use folded-cascode PMOS input and cascoded PMOS common-source output with 2 pF Miller compensation and a 400 ohm `rppd` nulling resistor. Stage two adds differential cascode gain boosters and longer cascodes. |
+| `sccmfb` | Switched-capacitor common-mode feedback, one per amplifier stage. The stage-one output loop uses 14 µm refresh capacitors. |
+| `cm_reset` | Reset-only transistor servo for the internal and output common-mode feedback control nodes |
 | `comparator` | StrongARM latch with SR hold |
 | `bias` | Current mirrors from ideal references; ideal cascode gate voltages |
 
@@ -43,8 +44,8 @@ This is the loop of [DR-0001](../spec/decision-records/DR-0001-modulator-supply-
 
 | Time in the 244.14 ns clock | Event |
 |---|---|
-| Source clock rises | `p1`, `p1e` rise. The latch strobes on `p1` and decides on the held stage-2 output. Both stages sample. |
-| Source clock falls | `p1e` falls (top plates released), about 1 ns later `p1` falls, about 1 ns later `p2`, `p2e` rise. Both stages transfer; the DAC applies y. |
+| Source clock rises | `p1`, `p1e` rise. The latch strobes on `p1` and decides on the held stage-2 output. Both stages sample their signal and the opposite reference selected by the one-bit decision. |
+| Source clock falls | `p1e` falls (top plates released), about 1 ns later `p1` falls, about 1 ns later `p2`, `p2e` rise. Both stages transfer the held signal and DAC charge; both lower DAC plates connect to VCM. |
 | Next rise | Same sequence from phase 2 to phase 1. |
 
 ### Assumptions
@@ -58,8 +59,10 @@ These are bench or netlist assumptions, not ratified values.
 - Bias: ideal 20 uA, 20 uA, 25 uA and 100 uA current sources; ideal cascode
   gate voltages VDD - 0.75 V (PMOS) and 0.6 V (NMOS). No bias generator is
   designed.
-- The reset pulse `rst` is supplied by the bench. The switched-capacitor
-  common-mode loops take several clocks to converge from power-up: the sweeps
+- The reset pulse `rst` is supplied by the bench. The reset-only common-mode servos establish a DC control voltage for
+  the otherwise floating SC feedback cap. Their tail currents are disabled
+  and their outputs disconnected when reset is released. The SC feedback
+  loops then maintain common mode. The sweeps
   score transfers from clock 16, and the settling bench holds reset for 16
   clocks.
 - Schematic only: no layout parasitics, noise or mismatch.
@@ -72,3 +75,19 @@ These are bench or netlist assumptions, not ratified values.
 (redundant `ng=1 m=1` omitted). Its tail bias is a local diode at 100 uA. Its
 offset and noise were not re-qualified here. All other subcircuits are local to
 this repository. `rtl/sinc3_decimator.v` is used unchanged.
+
+### Stage-two gain and reference acquisition
+
+The stage-two cascodes use four matched differential auxiliary amplifiers,
+one for each NMOS/PMOS cascode pair in the two transistor stages. Cross-coupled
+mirror loads amplify the cascode source voltage difference. High-value
+`rppd` resistors reference the gate common mode to the existing ideal cascode
+bias voltages. The greater differential gain addresses the finite-gain
+error on small cancellation transfers.
+
+Both feedback capacitors now acquire the selected opposite reference in phase
+one. The stage-one DAC capacitor previously switched to the reference in
+phase two, overlapping that reference recovery with the stage-two settling
+window. The same reference acquisition change is applied to stage two. The
+capacitor ratios and ideal state-update equations above continue to apply.
+The phase-two decoder is retained as a clock load in this measured revision.

@@ -14,7 +14,7 @@ import decks
 import evidence
 import loaded
 import make_record
-from run_local import sha
+from run_local import sha, validate_log
 
 
 class NominalEvidence(unittest.TestCase):
@@ -91,11 +91,14 @@ class NominalEvidence(unittest.TestCase):
             caps = {q: np.zeros(count) for q in decks.PLATES}
             caps["input1"][:] = .2
             caps["input2"][:] = .15
+            caps["dac1"][:] = -decks.D
+            caps["dac2"][:] = -decks.D
             voltages = {q: np.zeros(count) for q in analyze_sweeps.COLS}
             voltages["dout"][:] = 1.2
             voltages["vinp"][:] = .9  # input pin differs from the acquired voltage
             voltages["o1p"] = k*(.2-decks.D)/8
-            # 0.5 * 0.15 - D/8 is a zero demanded stage-two step.
+            # The two held DAC charges include the selected reference.
+            # 0.5 * 0.15 + (-D)/8 is a zero demanded stage-two step.
             np.savetxt(unit/"samples.txt", np.column_stack([(k+1)*decks.T, *voltages.values()]))
             for gate in decks.GATES:
                 high = gate in ("p1", "p1eb", "p2eb", "p2b")
@@ -109,6 +112,9 @@ class NominalEvidence(unittest.TestCase):
             result, _ = analyze_sweeps.case(unit)
             for stage in (1, 2):
                 self.assertLess(result[f"int{stage}_resid_max_uv"], 1e-7)
+            self.assertEqual(result["int2_smallest_all"]["clock"], decks.FIRST)
+            self.assertEqual(decks.dac_target(1, 1), 0.)
+            self.assertEqual(decks.dac_target(2, -1), 0.)
             caps["p1eb"][-1] = .2
             write_held()
             with self.assertRaisesRegex(ValueError, "sampling aperture"):
@@ -138,6 +144,45 @@ class NominalEvidence(unittest.TestCase):
             (unit/"clock.txt").write_text("stale output")
             with self.assertRaisesRegex(ValueError, "run-time digest"):
                 evidence.verify_unit(unit, digest, batch, batch=True)
+
+    def test_stopped_sine_preserves_source_phase_and_clock_history(self):
+        name = "stop_sin1k_65_82"
+        deck = loaded.deck(name)
+        p, n = decks.stimulus("sin1k_65")
+        self.assertIn(f"Vip ip0 0 {p}", deck)
+        self.assertIn(f"Vin in0 0 {n}", deck)
+        self.assertIn("2.441406250000e-07 83)", deck)
+        with self.assertRaises(ValueError):
+            loaded.deck("stop_sin1k_65_15")
+
+    def test_zero_rows_and_truncated_transients_cannot_get_receipts(self):
+        with TemporaryDirectory() as tmp:
+            log = Path(tmp)/"stdout.bin"
+            log.write_bytes(b"No. of Data Rows : 0\nngspice-47 done\n")
+            with self.assertRaisesRegex(ValueError, "failed solve"):
+                validate_log(log)
+            log.write_bytes(b"No. of Data Rows : 12\nIncomplete transient\n")
+            with self.assertRaisesRegex(ValueError, "failed solve"):
+                validate_log(log)
+            log.write_bytes(b"No. of Data Rows : 12\nngspice-47 done\n")
+            validate_log(log)
+
+    def test_clock_gates_include_phase_one_reference_selection(self):
+        old = next((decks.ROOT/"sim/modulator-nominal/corners").glob("20261230-222418-*/clock.txt.gz"))
+        data = np.loadtxt(old)
+        # Start with four inactive DAC gates. Assert one gate concurrently
+        # with phase two, a condition the old 14-node scorer could not see.
+        added = np.zeros((len(data), 4))
+        added[:, 1::2] = decks.VDD
+        p2 = data[:, 1 + analyze_benches.CLOCK_NODES.index("p2")]
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/"clock.txt"
+            np.savetxt(path, np.c_[data, added])
+            self.assertEqual(analyze_benches.clock(path)["overlap_samples"], 0)
+            added[p2 > .85, 0] = decks.VDD
+            np.savetxt(path, np.c_[data, added])
+            score = analyze_benches.clock(path)
+            self.assertGreater(score["overlap_samples"], 0)
 
     def test_current_is_time_weighted_on_the_reviewed_trace(self):
         path = next((decks.ROOT/"sim/modulator-nominal/corners").glob("20261230-222418-*/clock.txt.gz"))

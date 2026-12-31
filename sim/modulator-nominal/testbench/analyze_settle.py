@@ -47,7 +47,7 @@ def analyze(path):
                     hold = b.d.T0 + (k + 0.5)*b.TSLOW + 1e-9
                     sig, dac = ("Cin", "Cdac1") if stage == 1 else ("Cs2", "Cdac2")
                     demand = (-loaded.CS_RATIO[stage-1] * at(caps[sig], hold)
-                              - loaded.CD_RATIO * (at(caps[dac], hold) + y*b.d.D))
+                              - loaded.CD_RATIO * (at(caps[dac], hold) + b.d.dac_target(stage, y)))
                     row[f"int{stage}_ideal_v"] = demand
                     row[f"int{stage}_step_v"] = at(x, ref) - at(x, before)
                     row[f"int{stage}_res_v"] = at(x, ev) - at(x, ref)

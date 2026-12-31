@@ -41,7 +41,8 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
     rows = []
     gap = min(clock["min_gap_p1_to_p2_ns"], clock["min_gap_p2_to_p1_ns"])
     rows.append(("Positive non-overlap at the switch gates", "> 0, no overlap",
-                 f"shortest gap {gap:.2f} ns", ok(gap > 0 and not clock["overlap_samples"])))
+                 f"shortest gap {gap:.2f} ns", ok(gap > 0 and not clock["overlap_samples"]
+                                                  and not clock.get("dac_selector_overlap_samples", 0))))
     rows.append(("Acquisition residual, 110 ns", "<= 10 ppm",
                  f"{acq['ppm']:.2f} ppm", ok(acq["ppm"] <= 10)))
     missing = prov.get("unmeasured_benches", [])
@@ -143,6 +144,15 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
                      f"{r['int1_peak_wave_v']:.3f} | {r['int2_peak_wave_v']:.3f} | "
                      f"{r['startup_int1_peak_v']:.3f} / {r['startup_int2_peak_v']:.3f} | "
                      f"{r['int1_resid_max_uv']:.1f} / {r['int2_resid_max_uv']:.1f} |")
+        L += ["", "### Smallest acquired-charge steps in each trajectory", "",
+              "| Case | Stage | Step (µV) | Clock | Previous / current DAC |",
+              "|---|---:|---:|---:|---|"]
+        for name, result in sweeps.items():
+            for stage in (1, 2):
+                row = result.get(f"int{stage}_smallest_all")
+                if row:
+                    L.append(f"| {name} | {stage} | {row['step_v']*1e6:+.3f} | "
+                             f"{row['clock']} | {row['previous_y']:+d} / {row['y']:+d} |")
         L += ["", "## OTA pin extrema over all sweep cases (V)", "",
                   "| Pin | startup min / max | run min / max |", "|---|---|---|"]
         for p in d.PINS:
@@ -164,11 +174,14 @@ def main(bench, sweep=None):
     head = git("rev-parse", "HEAD")
     rid = f"{now:%Y%m%d-%H%M%S}-{head[:7]}"
     rows = analyze_settle.analyze(units["settle"] / "settle.txt")
-    stops = [r for n in loaded.STOPS if n in units for r in loaded.trace(n, units[n]/f"{n}.txt")]
+    stops = [r for n in units if n.startswith("stop_")
+             for r in loaded.trace(n, units[n]/f"{n}.txt")]
     ranges = [r for n in loaded.RANGES if n in units for r in loaded.trace(n, units[n]/f"{n}.txt")]
     settle = analyze_settle.summary(rows, stops)
     clock = analyze_benches.clock(units["clock"]/"clock.txt")
-    static = analyze_benches.static(units["static"]/"static.txt")
+    static = {f"stage{stage}_{key}": value
+              for stage, name in ((1, "static"), (2, "static2"))
+              for key, value in analyze_benches.static(units[name]/f"{name}.txt").items()}
     prov = dict(record=rid, utc=now.isoformat(), analysis_commit=head, netlist_generator_sha256=sha(generator), **run_info,
                 scope="full" if sweep else "benches only",
                 tuple=dict(mos="mos_tt", mim="cap_typ", res="res_typ", temp_c=27,

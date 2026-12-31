@@ -33,9 +33,10 @@ def pwl(levels, t_edges, edge=1e-9):
 def settle_deck():
     seq = [(+1, -1)] * NRST + SEQ
     n = len(seq)
-    # input changes during phase 2 (before it is sampled); y changes in phase 1
+    # Input changes during phase 2; the forced latch decision arrives just
+    # after phase one rises, before reference acquisition.
     vin_t = [0] + [d.T0 + (i - 0.5) * TSLOW + 50e-9 for i in range(1, n)]
-    y_t = [0] + [d.T0 + i * TSLOW + 200e-9 for i in range(1, n)]
+    y_t = [0] + [d.T0 + i * TSLOW + 2e-9 for i in range(1, n)]
     vp = pwl([0.6 + s * VPK / 2 for s, _ in seq], vin_t)
     vn = pwl([0.6 - s * VPK / 2 for s, _ in seq], vin_t)
     y = pwl([1.2 if yy > 0 else 0.0 for _, yy in seq], y_t)
@@ -46,10 +47,9 @@ def settle_deck():
     nodes += [f"v(o{k})" for k in ("1p", "1n", "2p", "2n")]
     nodes += ["v(p1e)", "v(p2e)", "v(vinp)", "v(vinn)", "v(y)"]
     rst_end = d.T0 + NRST * TSLOW - 100e-9
-    body = [f"save {' '.join(nodes)}",
-            f"tran 2n {n * TSLOW:.9e} 0 4n",
-            "set wr_singlescale", "option numdgt=12",
-            f"wrdata settle.txt {' '.join(nodes)}"]
+    body = [f"save {' '.join(nodes)}", f"tran 2n {n * TSLOW:.9e} 0 4n"]
+    body += d.complete_transient(n * TSLOW)
+    body += ["set wr_singlescale", "option numdgt=12", f"wrdata settle.txt {' '.join(nodes)}"]
     return (d.header("settling bench: slow clock, forced DAC sequence")
             + d.sources(vp, vn)
             + f"Vclk clk 0 pulse(0 1.2 {d.T0:g} 0.2n 0.2n {TSLOW / 2 - 0.2e-9:.9e} {TSLOW:.9e})\n"
@@ -59,6 +59,7 @@ def settle_deck():
             + "XCK clk p1e p1eb p1 p1b p2e p2eb p2 p2b vdd 0 clkgen\n"
             + "X vinp vinn vrefp vrefn vcm rst y yb p1e p1eb p1 p1b p2e p2eb p2 p2b"
               " o1p o1n o2p o2n vbn vbp vref1 vbpc vbnc vdd 0 sd2_loop\n"
+            + d.reset_nodeset("x.", "")
             + ".option method=gear reltol=5e-5 vntol=3e-7 abstol=1e-12 chgtol=5e-16\n"
             + d.control("\n".join(body)))
 
@@ -67,34 +68,39 @@ def clock_deck():
     """Full modulator at 4.096 MHz: switch-gate waveforms for non-overlap."""
     nodes = [f"v(x.{k})" for k in ("p1e", "p1eb", "p1", "p1b", "p2e", "p2eb", "p2", "p2b")]
     nodes += ["v(x.xl.hi)", "v(x.xl.hib)", "v(x.xl.lo)", "v(x.xl.lob)", "v(clk)", "i(vdd)"]
-    body = [f"save {' '.join(nodes)}", f"tran 0.5n {24 * d.T:.9e} 0 0.25n",
-            "set wr_singlescale", "option numdgt=8", f"wrdata clock.txt {' '.join(nodes)}"]
+    nodes += [f"v(x.xl.{gate})" for gate in ("hi1", "hib1", "lo1", "lob1")]
+    body = [f"save {' '.join(nodes)}", f"tran 0.5n {24 * d.T:.12e} 0 0.25n"]
+    body += d.complete_transient(24 * d.T)
+    body += ["set wr_singlescale", "option numdgt=8", f"wrdata clock.txt {' '.join(nodes)}"]
     return (d.header("clock bench: full modulator at 4.096 MHz")
             + d.sources("0.65", "0.55")
             + f"Vclk clk 0 pulse(0 1.2 {d.T0:g} 0.2n 0.2n {d.T / 2 - 0.2e-9:.9e} {d.T:.12e})\n"
             + f"Vrst rst 0 pwl(0 1.2 {d.RST_END:g} 1.2 {d.RST_END + 1e-9:.9e} 0)\n"
             + "X vinp vinn vrefp vrefn vcm clk rst dout doutb vdd 0 sd2_modulator\n"
+            + d.reset_nodeset("x.xl.", "x.")
             + ".option method=gear reltol=1e-3\n"
             + d.control("\n".join(body)))
 
 
-def static_deck():
-    """Both amplifiers' DC transfer: differential output versus input pins.
+def static_deck(stage=1):
+    """Diagnostic DC transfer of one amplifier.
 
-    Stage 1 and stage 2 use the same amplifier.  The switched-capacitor CMFB
+    The switched-capacitor CMFB
     cannot run in a DC sweep, so both loops are replaced by ideal continuous
     equivalents (gain 1 from sensed common mode to the control node).
     """
+    name = "static" if stage == 1 else "static2"
+    ota = "ota" if stage == 1 else "ota2"
     body = ["set wr_singlescale", "option numdgt=12", # sweep outwards from balance: continuation converges from there
             "dc Vs 0 0.55 0.005",
-            "wrdata static.txt v(outp) v(outn) v(inp) v(inn) v(x1p) v(x1n)",
+            f"wrdata {name}.txt v(outp) v(outn) v(inp) v(inn) v(x1p) v(x1n)",
             "dc Vs 0 -0.55 -0.005",
             "set appendwrite",
-            "wrdata static.txt v(outp) v(outn) v(inp) v(inn) v(x1p) v(x1n)"]
-    return (d.header("static bench: amplifier gain versus output")
-            + """Vdd vdd 0 1.2
+            f"wrdata {name}.txt v(outp) v(outn) v(inp) v(inn) v(x1p) v(x1n)"]
+    return (d.header(f"static bench: stage {stage} amplifier gain versus output")
+            + f"""Vdd vdd 0 1.2
 XB vbn vbp vref1 vbpc vbnc ibc vdd 0 bias
-XO inp inn outp outn x1p x1n c1 c2 vbn vbp vbpc vbnc vdd 0 ota
+XO inp inn outp outn x1p x1n c1 c2 vbn vbp vbpc vbnc vdd 0 {ota}
 B1 c1 0 v=v(vbn)+((v(x1p)+v(x1n))/2-v(vref1))
 B2 c2 0 v=v(vbn)+((v(outp)+v(outn))/2-0.6)
 * inverting closed loop around VCM: the sweep moves the output
@@ -117,7 +123,7 @@ def main(build):
     for name in (*loaded.STOPS, *loaded.RANGES):
         (build / f"{name}.spice").write_text(loaded.deck(name))
     for name, text in (("settle", settle_deck()), ("clock", clock_deck()),
-                       ("static", static_deck())):
+                       ("static", static_deck()), ("static2", static_deck(2))):
         (build / f"{name}.spice").write_text(text)
 
 

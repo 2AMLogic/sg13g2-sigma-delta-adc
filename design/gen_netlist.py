@@ -16,6 +16,7 @@ OUT = pathlib.Path(__file__).with_name("sd2_modulator.spice")
 UNIT_SIDE = 15.81
 CS_UNITS, CI1_UNITS = 4, 32      # stage 1: Cin = Cdac = 1.5 pF, Ci = 12 pF
 C2S_UNITS, C2D_UNITS, CI2_UNITS = 4, 1, 8   # stage 2: 1.5, 0.375, 3 pF
+DAC_PHASES = (1, 1)  # acquire both feedback charges in phase one
 
 
 def cap(name, plus, minus, units):
@@ -104,42 +105,85 @@ XIL2 lo lob vdd vss inv k=4
 """
 
 
-def ota_text():
-    return """
-* ---- OTA: folded-cascode input stage, cascoded class-A output stage ------
-* outp follows inp.  Miller compensation across the second stage.
-* cmfb1/cmfb2 steer part of each stage's NMOS current sink.
-.subckt ota inp inn outp outn x1p x1n cmfb1 cmfb2 vbn vbp vbpc vbnc vdd vss
+def gain_boosters():
+    """Differential auxiliary amplifiers that regulate the cascode source voltages.
+
+    The cross-coupled current mirrors amplify differential source error. Each
+    resistor restores the corresponding ideal cascode bias in common mode.
+    """
+    lines = []
+    for prefix, nodes in (("boost1n", ("fa", "fb")), ("boost1p", ("ta", "tb")),
+                          ("boost2n", ("ga", "gb")), ("boost2p", ("ua", "ub"))):
+        ncas = prefix.endswith("n")
+        tail_type, rail, bias, tail_w = ("pmos", "vdd", "vbp", 100) if ncas else ("nmos", "vss", "vbn", 24)
+        load_type, load_rail, load_w, anchor = ("nmos", "vss", 12, "vbnc") if ncas else ("pmos", "vdd", 50, "vbpc")
+        tail = prefix + "t"
+        lines.append(f"X{prefix}tail {tail} {bias} {rail} {rail} sg13_lv_{tail_type} w={tail_w}u l=0.5u ng=4 m=2")
+        for side, other, node in (("a", "b", nodes[0]), ("b", "a", nodes[1])):
+            out = prefix + side
+            ref = out + "ref"
+            other_ref = prefix + other + "ref"
+            lines.extend((
+                f"X{out}rep {ref} {node} {tail} {rail} sg13_lv_{tail_type} w=30u l=0.25u ng=6",
+                f"X{out} {out} {node} {tail} {rail} sg13_lv_{tail_type} w=30u l=0.25u ng=6",
+                f"X{out}diode {ref} {ref} {load_rail} {load_rail} sg13_lv_{load_type} w={load_w}u l=0.5u ng=2",
+                f"X{out}load {out} {other_ref} {load_rail} {load_rail} sg13_lv_{load_type} w={load_w}u l=0.5u ng=2",
+                f"XR{out} {out} {anchor} vss rppd w=1u l=125u",
+            ))
+    return "\n".join(lines) + "\n"
+
+
+def ota_cell(boosted=False):
+    # Stage two has the smaller feedback factor and the cancellation steps.
+    # Use longer cascodes and gain boosters there while retaining the stage-one OTA.
+    name = "ota2" if boosted else "ota"
+    input_w, input_l = (120, 0.3) if boosted else (80, 0.2)
+    n1_w, p1_w, cas1_l = (30, 90, 0.525) if boosted else (20, 60, 0.35)
+    p2_w, p2_l, n2_w, n2_l = (360, 0.3, 120, 0.375) if boosted else (240, 0.2, 80, 0.25)
+    n1a, n1b = ("boost1na", "boost1nb") if boosted else ("vbnc", "vbnc")
+    p1a, p1b = ("boost1pa", "boost1pb") if boosted else ("vbpc", "vbpc")
+    n2a, n2b = ("boost2na", "boost2nb") if boosted else ("vbnc", "vbnc")
+    p2a, p2b = ("boost2pa", "boost2pb") if boosted else ("vbpc", "vbpc")
+    boosters = gain_boosters() if boosted else ""
+    return f""".subckt {name} inp inn outp outn x1p x1n cmfb1 cmfb2 vbn vbp vbpc vbnc vdd vss
 XMT tail vbp vdd vdd sg13_lv_pmos w=100u l=0.5u ng=10
-XM1 fa inp tail vdd sg13_lv_pmos w=80u l=0.2u ng=10
-XM2 fb inn tail vdd sg13_lv_pmos w=80u l=0.2u ng=10
+XM1 fa inp tail vdd sg13_lv_pmos w={input_w}u l={input_l}u ng=10
+XM2 fb inn tail vdd sg13_lv_pmos w={input_w}u l={input_l}u ng=10
 XNSAF fa vbn vss vss sg13_lv_nmos w=12u l=0.5u ng=2
 XNSBF fb vbn vss vss sg13_lv_nmos w=12u l=0.5u ng=2
 XNSAC fa cmfb1 vss vss sg13_lv_nmos w=12u l=0.5u ng=2
 XNSBC fb cmfb1 vss vss sg13_lv_nmos w=12u l=0.5u ng=2
-XNCA x1p vbnc fa vss sg13_lv_nmos w=20u l=0.35u ng=4
-XNCB x1n vbnc fb vss sg13_lv_nmos w=20u l=0.35u ng=4
-XPCA x1p vbpc ta vdd sg13_lv_pmos w=60u l=0.35u ng=6
-XPCB x1n vbpc tb vdd sg13_lv_pmos w=60u l=0.35u ng=6
+XNCA x1p {n1a} fa vss sg13_lv_nmos w={n1_w}u l={cas1_l}u ng=4
+XNCB x1n {n1b} fb vss sg13_lv_nmos w={n1_w}u l={cas1_l}u ng=4
+XPCA x1p {p1a} ta vdd sg13_lv_pmos w={p1_w}u l={cas1_l}u ng=6
+XPCB x1n {p1b} tb vdd sg13_lv_pmos w={p1_w}u l={cas1_l}u ng=6
 XPSA ta vbp vdd vdd sg13_lv_pmos w=50u l=0.5u ng=5
 XPSB tb vbp vdd vdd sg13_lv_pmos w=50u l=0.5u ng=5
 X2SA ua x1p vdd vdd sg13_lv_pmos w=200u l=0.2u ng=20
 X2SB ub x1n vdd vdd sg13_lv_pmos w=200u l=0.2u ng=20
-X2CA outp vbpc ua vdd sg13_lv_pmos w=240u l=0.2u ng=24
-X2CB outn vbpc ub vdd sg13_lv_pmos w=240u l=0.2u ng=24
-X2NCA outp vbnc ga vss sg13_lv_nmos w=80u l=0.25u ng=8
-X2NCB outn vbnc gb vss sg13_lv_nmos w=80u l=0.25u ng=8
+X2CA outp {p2a} ua vdd sg13_lv_pmos w={p2_w}u l={p2_l}u ng=24
+X2CB outn {p2b} ub vdd sg13_lv_pmos w={p2_w}u l={p2_l}u ng=24
+X2NCA outp {n2a} ga vss sg13_lv_nmos w={n2_w}u l={n2_l}u ng=8
+X2NCB outn {n2b} gb vss sg13_lv_nmos w={n2_w}u l={n2_l}u ng=8
 X2NSAF ga vbn vss vss sg13_lv_nmos w=24u l=0.5u ng=3
 X2NSBF gb vbn vss vss sg13_lv_nmos w=24u l=0.5u ng=3
 X2NSAC ga cmfb2 vss vss sg13_lv_nmos w=48u l=0.5u ng=6
 X2NSBC gb cmfb2 vss vss sg13_lv_nmos w=48u l=0.5u ng=6
-* Miller compensation: Cc = 2 pF per side with a ~400 ohm rppd nulling resistor
+{boosters}* Miller compensation: Cc = 2 pF per side with a ~400 ohm rppd nulling resistor
 XRZA x1p za vss rppd w=5u l=7.4u
 XRZB x1n zb vss rppd w=5u l=7.4u
 XCCA outp za cap_cmim w=36.5u l=36.5u
 XCCB outn zb cap_cmim w=36.5u l=36.5u
 .ends
+"""
 
+
+def ota_text():
+    return """
+* ---- OTA: folded-cascode input stage, cascoded class-A output stage ------
+* outp follows inp.  Miller compensation across the second stage.
+* cmfb1/cmfb2 steer part of each stage's NMOS current sink.
+""" + ota_cell() + """
 * Bias: ideal reference currents and ideal cascode gate voltages (assumption).
 * vref1 is a replica of the second-stage input |VGS| (stage-1 CM target).
 .subckt bias vbn vbp vref1 vbpc vbnc ibcmp vdd vss
@@ -157,11 +201,11 @@ XDC ibcmp ibcmp vss vss sg13_lv_nmos w=10u l=0.5u
 
 * ---- switched-capacitor common-mode feedback ----------------------------
 * ctrl settles to vbias + (sensed CM - target).
-.subckt sccmfb op on ctrl target vbias p1 p1b p2 p2b vdd vss
+.subckt sccmfb op on ctrl target vbias p1 p1b p2 p2b vdd vss refresh=8u
 XC1P op ctrl cap_cmim w=14u l=14u
 XC1N on ctrl cap_cmim w=14u l=14u
-XC2P a c cap_cmim w=8u l=8u
-XC2N b c cap_cmim w=8u l=8u
+XC2P a c cap_cmim w='refresh' l='refresh'
+XC2N b c cap_cmim w='refresh' l='refresh'
 XS1 a target p1 p1b vdd vss tg_small
 XS2 b target p1 p1b vdd vss tg_small
 XS3 c vbias p1 p1b vdd vss tg_small
@@ -170,10 +214,37 @@ XS5 b on p2 p2b vdd vss tg_small
 XS6 c ctrl p2 p2b vdd vss tg_small
 .ends
 
-.subckt amp inp inn outp outn vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b vdd vss
-XO inp inn outp outn x1p x1n c1 c2 vbn vbp vbpc vbnc vdd vss ota
+""" + reset_cmfb_text() + amp_cell(1)
+
+
+def reset_cmfb_text():
+    # The SC control node has no DC path at the initial operating point. A
+    # reset-only common-mode servo initializes it against the physical target.
+    text = """* During rst, provide a DC path for the SC CMFB control node.
+.subckt cm_reset op on target ctrl vbn rst rstb vdd vss
+XBI vbn en rst rstb vdd vss tg_small
+XBO vss en rstb rst vdd vss tg_small
+XSW drive ctrl rst rstb vdd vss tg_small
+"""
+    for side, inp in (("p", "op"), ("n", "on")):
+        text += f"""XTAIL{side} tail{side} en vss vss sg13_lv_nmos w=3u l=0.5u
+XIN{side} diode{side} {inp} tail{side} vss sg13_lv_nmos w=10u l=0.5u
+XREF{side} drive target tail{side} vss sg13_lv_nmos w=10u l=0.5u
+XPD{side} diode{side} diode{side} vdd vdd sg13_lv_pmos w=12.5u l=0.5u
+XPM{side} drive diode{side} vdd vdd sg13_lv_pmos w=12.5u l=0.5u
+"""
+    return text + ".ends\n\n"
+
+
+def amp_cell(stage):
+    name, ota = ("amp", "ota") if stage == 1 else ("amp2", "ota2")
+    refresh = " refresh=14u" if stage == 1 else ""
+    return f""".subckt {name} inp inn outp outn vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b rst rstb vdd vss
+XO inp inn outp outn x1p x1n c1 c2 vbn vbp vbpc vbnc vdd vss {ota}
 XCM1 x1p x1n c1 vref1 vbn p1 p1b p2 p2b vdd vss sccmfb
-XCM2 outp outn c2 vcm vbn p1 p1b p2 p2b vdd vss sccmfb
+XCM2 outp outn c2 vcm vbn p1 p1b p2 p2b vdd vss sccmfb{refresh}
+XINIT1 x1p x1n vref1 c1 vbn rst rstb vdd vss cm_reset
+XINIT2 outp outn vcm c2 vbn rst rstb vdd vss cm_reset
 .ends
 """
 
@@ -210,6 +281,16 @@ XMNBN2 dout doutb vss vss sg13_lv_nmos w=1.5u l=0.13u"""
             + src + "\n.ends\n")
 
 
+def dac_switches(prefix, side, bottom, ref_hi, ref_lo, phase):
+    cm_phase = 3 - phase
+    suffix = "1" if phase == 1 else ""
+    return [
+        tg(f"{prefix}1{side}", bottom, "vcm", f"p{cm_phase}", f"p{cm_phase}b"),
+        tg(f"{prefix}H{side}", bottom, ref_hi, f"hi{suffix}", f"hib{suffix}"),
+        tg(f"{prefix}L{side}", bottom, ref_lo, f"lo{suffix}", f"lob{suffix}"),
+    ]
+
+
 def core_text():
     L = ["",
          "* ---- switched-capacitor loop (everything except the latch) ------------",
@@ -218,21 +299,21 @@ def core_text():
          " p1e p1eb p1 p1b p2e p2eb p2 p2b o1p o1n o2p o2n vbn vbp vref1 vbpc vbnc vdd vss",
          "XRI rst rstb vdd vss inv",
          "XRI2 rstb rstd vdd vss inv k=4",
+         "XDEC1 p1 yb y hi1 hib1 lo1 lob1 vdd vss dacdec",
          "XDEC p2 y yb hi hib lo lob vdd vss dacdec",
-         "XA1 s1p s1n o1p o1n vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b vdd vss amp",
-         "XA2 s2p s2n o2p o2n vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b vdd vss amp"]
+         "XA1 s1p s1n o1p o1n vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b rstd rstb vdd vss amp",
+         "XA2 s2p s2n o2p o2n vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b rstd rstb vdd vss amp2"]
     for side, other in (("p", "n"), ("n", "p")):
         vin = f"vin{side}"
-        # y=1 drives the p-side DAC plate to vrefp and the n side to vrefn.
-        ref_y1, ref_y0 = ("vrefp", "vrefn") if side == "p" else ("vrefn", "vrefp")
+        # During phase-one acquisition the decoder receives yb, y, so
+        # y=1 acquires VREFN on p and VREFP on n.
+        ref_hi, ref_lo = ("vrefp", "vrefn") if side == "p" else ("vrefn", "vrefp")
         L += [f"* -- side {side}: stage 1",
               cap(f"IN{side}", f"t1{side}", f"bi{side}", CS_UNITS),
               cap(f"D1{side}", f"t1{side}", f"bd{side}", CS_UNITS),
               tg(f"SI1{side}", f"bi{side}", vin, "p1", "p1b"),
               tg(f"SI2{side}", f"bi{side}", "vcm", "p2", "p2b"),
-              tg(f"SD1{side}", f"bd{side}", "vcm", "p1", "p1b"),
-              tg(f"SDH{side}", f"bd{side}", ref_y1, "hi", "hib"),
-              tg(f"SDL{side}", f"bd{side}", ref_y0, "lo", "lob"),
+              *dac_switches("SD", side, f"bd{side}", ref_hi, ref_lo, DAC_PHASES[0]),
               tg(f"ST1{side}", f"t1{side}", "vcm", "p1e", "p1eb"),
               tg(f"ST2{side}", f"t1{side}", f"s1{other}", "p2e", "p2eb"),
               # outp is fed back to the inn summing node, and vice versa
@@ -243,9 +324,7 @@ def core_text():
               cap(f"D2{side}", f"t2{side}", f"be{side}", C2D_UNITS),
               tg(f"SS1{side}", f"bs{side}", f"o1{side}", "p1", "p1b"),
               tg(f"SS2{side}", f"bs{side}", "vcm", "p2", "p2b"),
-              tg(f"SE1{side}", f"be{side}", "vcm", "p1", "p1b"),
-              tg(f"SEH{side}", f"be{side}", ref_y1, "hi", "hib"),
-              tg(f"SEL{side}", f"be{side}", ref_y0, "lo", "lob"),
+              *dac_switches("SE", side, f"be{side}", ref_hi, ref_lo, DAC_PHASES[1]),
               tg(f"ST3{side}", f"t2{side}", "vcm", "p1e", "p1eb"),
               tg(f"ST4{side}", f"t2{side}", f"s2{other}", "p2e", "p2eb"),
               cap(f"I2{side}", f"s2{other}", f"o2{side}", CI2_UNITS),
@@ -265,7 +344,7 @@ def core_text():
 
 
 def netlist():
-    return HEADER + ota_text() + comparator_text() + core_text()
+    return HEADER + ota_text() + comparator_text() + core_text() + "\n" + ota_cell(True) + amp_cell(2)
 
 
 if __name__ == "__main__":

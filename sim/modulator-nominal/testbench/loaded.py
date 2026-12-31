@@ -25,9 +25,26 @@ DIFF = ["o1", "o2", "s1", "s2", "t1", "t2", "bi", "bd", "bs", "be"]
 COLS = GATES + ["y"] + DIFF + ["cm1", "cm2"]
 
 
-def deck(name):
-    stopped = name in STOPS
-    sign, last = STOPS[name] if stopped else (RANGES[name], 21)
+def stop_parameters(name):
+    if name in STOPS:
+        sign, clock = STOPS[name]
+        half = sign * 0.65 * d.D / 2
+        return sign, clock, (f"{0.6+half}", f"{0.6-half}")
+    case, clock_text = name.removeprefix("stop_").rsplit("_", 1)
+    _, amplitude, _, count = d.CASES[case]
+    clock = int(clock_text)
+    if not d.FIRST <= clock < count:
+        raise ValueError(f"{name}: stopped transfer outside the scored stimulus")
+    return int(np.sign(amplitude)), clock, d.stimulus(case)
+
+
+def deck(name, *, reltol=1e-5):
+    tolerance = f"{reltol:g}".replace("e-0", "e-")
+    stopped = name.startswith("stop_")
+    if stopped:
+        sign, last, (vp, vn) = stop_parameters(name)
+    else:
+        sign, last = RANGES[name], 21
     count = f" {last + 1}" if stopped else ""
     stop = (last + 0.5) * d.T + d.T0 + 425e-9 if stopped else (last + 1) * d.T
     start = (last - 1) * d.T if stopped else 0
@@ -39,8 +56,8 @@ def deck(name):
 XCK clk p1e p1eb p1 p1b p2e p2eb p2 p2b vdd 0 clkgen
 X vinp vinn vrefp vrefn vcm rst y yb p1e p1eb p1 p1b p2e p2eb p2 p2b o1p o1n o2p o2n vbn vbp vref1 vbpc vbnc vdd 0 sd2_loop
 XCMP o2p o2n p1 ibcmp latch latchb vdd 0 comparator
-Vy y 0 {0 if sign > 0 else d.VDD}
-Vyb yb 0 {d.VDD if sign > 0 else 0}"""
+Vy y 0 pwl(0 1.2 2n 1.2 3n {0 if sign > 0 else 1.2})
+Vyb yb 0 pwl(0 0 2n 0 3n {1.2 if sign > 0 else 0})"""
         clk, loop, out = "", "x.", ""
     nodes = [f"v({clk}{g})" for g in GATES] + ["v(y)"]
     diff = {}
@@ -52,15 +69,22 @@ Vyb yb 0 {d.VDD if sign > 0 else 0}"""
         if q.startswith("o"):
             diff["cm" + q[1]] = f"({p}+{n})/2"
     body = [f"save {' '.join(nodes)}", f"tran 1n {stop:.15e} {start:.15e} 1n"]
+    body += d.complete_transient(float(f"{stop:.15e}"))
     body += [f"let {q} = {expr}" for q, expr in diff.items()]
     cols = nodes[:5] + DIFF + ["cm1", "cm2"]
     body += ["set wr_singlescale", f"wrdata {name}.txt {' '.join(cols)}"]
     half = sign * 0.65 * d.D / 2
     rst_end = d.RST_END if stopped else d.T0 + 16 * d.T - 50e-9
-    return (d.header(name) + d.sources(f"{0.6+half}", f"{0.6-half}")
+    if not stopped:
+        # Same initial operating point on both walks. Apply the two opposite
+        # forcing stimuli while reset is still asserted.
+        vp = f"pwl(0 0.6 20n 0.6 21n {0.6+half:.6f})"
+        vn = f"pwl(0 0.6 20n 0.6 21n {0.6-half:.6f})"
+    return (d.header(name) + d.sources(vp, vn)
             + f"Vclk clk 0 pulse(0 1.2 {d.T0:g} 0.2n 0.2n {d.T/2-0.2e-9:.12e} {d.T:.12e}{count})\n"
             + f"Vrst rst 0 pwl(0 1.2 {rst_end:.12e} 1.2 {rst_end+1e-9:.12e} 0)\n"
-            + dut + "\n.option method=gear reltol=1e-5 vntol=1e-9 abstol=1e-13 chgtol=1e-16\n"
+            + dut + "\n" + d.reset_nodeset(loop, out)
+            + f".option method=gear reltol={tolerance} vntol=1e-9 abstol=1e-13 chgtol=1e-16\n"
             + d.control("\n".join(body)))
 
 
@@ -90,7 +114,8 @@ def trace(name, path):
         if not t[0] <= ts <= t[-1]:
             raise ValueError(f"{name}: incomplete trace at {ts:g} s")
         return float(np.interp(ts, t, v[node]))
-    clocks = [STOPS[name][1]] if name in STOPS else range(16, 22)
+    stopped = name.startswith("stop_")
+    clocks = [stop_parameters(name)[1]] if stopped else range(16, 22)
     rows = []
     for k in clocks:
         hit = edges[(k*d.T < edges) & (edges < (k+1)*d.T)]
@@ -101,8 +126,8 @@ def trace(name, path):
         held = k*d.T + d.HOLD_OFFSET
         if at("p1", held) < d.VDD-0.35 or max(at(n, held) for n in ("p1e", "p2e", "p2")) > 0.35:
             raise ValueError(f"{name}: held charge read outside the bottom-plate sampling aperture")
-        final = edge + T_REF if name in STOPS else (k+1)*d.T
-        if name in STOPS and (np.any(v["p2e"][(t > edge) & (t < final)] < 0.6)
+        final = edge + T_REF if stopped else (k+1)*d.T
+        if stopped and (np.any(v["p2e"][(t > edge) & (t < final)] < 0.6)
                               or at("p2e", final) < 0.6):
             raise ValueError(f"{name}: phase 2 ended before the settled reference")
         sign = 1 if at("y", edge) > 0.6 else -1
@@ -110,18 +135,18 @@ def trace(name, path):
         for stage, bot, dac in ((1, "bi", "bd"), (2, "bs", "be")):
             top = at(f"t{stage}", held)
             demand = (CS_RATIO[stage-1] * (at(bot, held) - top)
-                      + CD_RATIO * (at(dac, held) - top - sign*d.D))
+                      + CD_RATIO * (at(dac, held) - top - d.dac_target(stage, sign)))
             x = f"o{stage}"
             e = f"s{stage}"
             end = at(x, final)
             # Read the settled phase-one state before the sampling gates switch.
             before = at(x, edge - 5e-9)
             row = dict(case=name, clock=k, phase=2, stage=stage, y=sign, previous_y=previous,
-                       dac_reversal=sign != previous, vin_sign=1 if "_p" in name else -1,
+                       dac_reversal=sign != previous, vin_sign=int(np.sign(at("bi", held) - at("t1", held))),
                        start_s=edge, held_s=held, eval_s=edge+T_EVAL, ref_s=final,
                        step_v=demand, measured_step_v=end-before, end_v=end,
                        transfer_v=end-before-demand, cm_v=at(f"cm{stage}", final))
-            if name in STOPS:
+            if stopped:
                 row["res_v"] = at(x, edge+T_EVAL) - end
                 row["gainerr_v"] = finite_gain(stage, at(e, edge - 5e-9), at(e, final))
             rows.append(row)
