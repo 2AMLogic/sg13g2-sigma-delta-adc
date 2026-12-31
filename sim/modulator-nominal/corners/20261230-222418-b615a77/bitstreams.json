@@ -1,0 +1,9 @@
+{
+  "record": "20261230-222418-b615a77",
+  "netlist_sha256": "8a1888455076ce9a16834bec4badf827524a6fc542860b2eecfa61efefa13983",
+  "bitstream_sha256": {
+    "bits_dc_p50.txt": "8d51f1069625eb7299fc55e37c1fd6c48e952d4e51992466d1081ef1747cc524",
+    "bits_dc_m50.txt": "9c40b0192355446849c35d44b2449ac54d85ddbfafd96be8da58202768ec59b8"
+  },
+  "note": "Digests computed retrospectively from the two replay inputs first committed at 7980f1a56c588c87efa6c9f409dd76e2e72a9118. The archive omits the original DC sample tables for these polarities."
+}

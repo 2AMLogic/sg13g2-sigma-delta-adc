@@ -50,13 +50,15 @@ async def stream(dut, bits, gap_every=0):
             dut.din.value = 1 - bit
             dut.din_valid.value = 0
             await FallingEdge(dut.clk)
-            assert int(dut.dout_valid.value) == 0, f"dout_valid during a gap at bit {n}"
+            if int(dut.dout_valid.value) != 0:
+                raise AssertionError(f"dout_valid during a gap at bit {n}")
         dut.din.value = bit
         dut.din_valid.value = 1
         await FallingEdge(dut.clk)
         accepted += 1
         expected = accepted % R == 0
-        assert int(dut.dout_valid.value) == expected, f"dout_valid wrong at bit {accepted}"
+        if int(dut.dout_valid.value) != expected:
+            raise AssertionError(f"dout_valid wrong at bit {accepted}")
         if expected:
             words.append(dut.dout.value.to_signed())
     dut.din_valid.value = 0
@@ -65,11 +67,13 @@ async def stream(dut, bits, gap_every=0):
 
 def compare(got, want):
     got, want = np.asarray(got), np.asarray(want)
-    assert got.shape == want.shape, f"{got.size} words, expected {want.size}"
+    if got.shape != want.shape:
+        raise AssertionError(f"{got.size} words, expected {want.size}")
     bad = np.flatnonzero(got != want)
-    assert bad.size == 0, (
-        f"{bad.size} mismatches, first at word {bad[0]}: {got[bad[0]]} != {want[bad[0]]}"
-    )
+    if bad.size:
+        raise AssertionError(
+            f"{bad.size} mismatches, first at word {bad[0]}: {got[bad[0]]} != {want[bad[0]]}"
+        )
 
 
 def pattern(ones, period, words):

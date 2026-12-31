@@ -45,6 +45,30 @@ ideal: no `kT/C` noise, charge injection, OTA gain or slew, jitter or mismatch.
 They are not evidence for the ADC's `SNDR`/`ENOB` spec rows. Transistor-level
 performance is issue #3.
 
+## Circuit bitstream replay
+
+`replay_circuit.py` feeds the bits recorded by
+[`sim/modulator-nominal`](../sim/modulator-nominal/README.md) (one positive and
+one negative DC input, +/-0.50 D) into the RTL with cocotb + Icarus.
+
+| Item | Value |
+|---|---|
+| Latch sampling point | `dout` read 239 ns after the source-clock rise, at the end of phase 2; the latch strobed on `p1` at the start of that clock. 1 means +1, 0 means -1 |
+| Startup discard at the modulator | The reset is released 2 us after time 0; bits start with the next whole clock (clock 9) |
+| Decimator reset | Synchronous reset for three clocks, released before the first accepted bit |
+| Accepted bits | One per modulator clock, no gaps: 1091 bits, 8 words |
+| Filter startup discard | 3 words |
+
+The test requires `dout_valid` after exactly each 128th accepted bit, every word
+equal to the FIR reference on the same bits, and settled words within 500 codes
+of +/-16384 with the sign of the input. Replay checks the simulated netlist
+digest, archived schematic and digests of both bitstreams before invoking
+Icarus. A passing replay requires the expected cocotb test to execute and
+complete all checks. The checks also run under `PYTHONOPTIMIZE=1`.
+By default replay requires a record for the current design. CI uses
+`--allow-superseded` to exercise the decimator on the historical pair while
+current-circuit captures are pending on #3.
+
 ## DR-0001 model replay
 
 The root-level tests check the status of both records and replay the

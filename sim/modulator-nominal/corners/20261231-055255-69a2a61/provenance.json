@@ -1,0 +1,35 @@
+{
+  "record": "20261231-055255-69a2a61",
+  "scope": "nominal clock startup and driven non-overlap",
+  "utc": "2026-12-31T05:52:55.259598+00:00",
+  "analysis_commit": "69a2a61b11ec14ae9b18c0d225e1f1957f08bfbf",
+  "netlist_sha256": "4744b86131d88d57daaa730b280873b26e2a923da953cb27a8ae9f12a899d5c2",
+  "netlist_generator_sha256": "9d2c15e9e73d515cbde199bd1a0d692ad81da2480e564ea98edcfba6922c2f27",
+  "pdk_variant": "ihp-sg13g2",
+  "pdk_version": "0.3.0",
+  "pdk_commit": "5cccb161f7492697cfa52eb14dc03beb00bdca9e",
+  "osdi_compiler": "OpenVAF-Reloaded v24.0.3mob (linux x86_64 release)",
+  "osdi_sha256": {
+    "psp103.osdi": "9364db8d87f854ad809c9f2a393abe4e2dc646329cde5532b4c302b34fc2f774",
+    "psp103_nqs.osdi": "d297edf25dd699a0a93cd73fccb2972c07e1e68f226a9dfb06a6e90f69e72699",
+    "r3_cmc.osdi": "7412c928fe26e10d51659ae628a452a0b7bb2f8014d29010c6c510f3ad4d4a6a"
+  },
+  "simulators": [
+    "ngspice-47 : Circuit level simulation program"
+  ],
+  "tuple": {
+    "mos": "mos_tt",
+    "mim": "cap_typ",
+    "res": "res_typ",
+    "temp_c": 27,
+    "vdda_v": 1.2,
+    "vddd_v": 1.2,
+    "fclk_hz": 4096000.0
+  },
+  "clock_receipt_sha256": "8a8e5a04ee205dc0bd20ddf393df97f2e84f1e10d48327da00bad85cdb7d3d58",
+  "control": {
+    "deck": "../20261231-023109-6b72203/diagnostics/exploratory/clock/clock.spice",
+    "deck_sha256": "500e5d06a55406fdef61f3835abb849f84088221fb45a2aaffb8115b6064ee1a",
+    "stdout_sha256": "c4c5f4264d4ad30bfaa9991b953a8f32fd3fe91da4c3ee33dbf754b42dd7f670"
+  }
+}

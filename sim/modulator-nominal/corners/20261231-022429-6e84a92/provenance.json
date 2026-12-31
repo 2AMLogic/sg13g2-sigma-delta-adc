@@ -1,0 +1,191 @@
+{
+  "record": "20261231-022429-6e84a92",
+  "scope": "benches only",
+  "analysis_commit": "6e84a9246489682ec6da03436f29b702ddcbd124",
+  "netlist_sha256": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+  "netlist_generator_sha256": "aa2f29ec6095683c007b161ed2fafb62ab8da70cf5b725a3aee17941592bcd26",
+  "pdk_variant": "ihp-sg13g2",
+  "pdk_version": "0.3.0",
+  "pdk_commit": "5cccb161f7492697cfa52eb14dc03beb00bdca9e",
+  "osdi_compiler": "osdi_0.4-153-g2e066436",
+  "tuple": {
+    "mos": "mos_tt",
+    "mim": "cap_typ",
+    "res": "res_typ",
+    "temp_c": 27,
+    "vdda_v": 1.2,
+    "vddd_v": 1.2,
+    "fclk_hz": 4096000.0
+  },
+  "simulators": [
+    "ngspice-47 : Circuit level simulation program"
+  ],
+  "rtl_sha256": "edad4c6f9afcec2d6bd0fe0c834fd9b693f42a82028a1183b770676e63687164",
+  "units": {
+    "nominal/clock": {
+      "receipt_sha256": "b67609d6a8afe4575f57c7db0c114b53a33ce9f85a3539bcae9a03a4f6b03d82",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "clock.spice": "500e5d06a55406fdef61f3835abb849f84088221fb45a2aaffb8115b6064ee1a"
+      },
+      "output_sha256": {
+        "clock.txt": "1121c30a0628766808b8e99107988dede5e8fe227536a61eee82bedde2498fc0",
+        "stdout.bin": "86d362e608e3629f1b038ab2a540a646ecccb587c8b3083dc19fc780101c4e2b"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "nominal/settle": {
+      "receipt_sha256": "995fa67645f0336c994deed496e9bb1bc4655e95ae063839d3a6cfda0d150b19",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "settle.spice": "16962a73a3fb218986b3d09e828910cdd03a010ab674c3f6259ea3d618edd368"
+      },
+      "output_sha256": {
+        "settle.txt": "4ce299fb8b7ac1fa655513fe777ff348349a2725da69af9bcdb94928403ee675",
+        "stdout.bin": "de7d48b8da3f9038c344134942395ae6192c9990c1143a9fd92b4f48701b3e49"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "nominal/static": {
+      "receipt_sha256": "8a1caaf163f344e806496cbb947bd1dd74a26fce93e5913797fe1576c531c7cc",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "static.spice": "a02a89278ed3044c86dc3cd673db69570319c3b8b161194dfaac2f0ef6a9995c"
+      },
+      "output_sha256": {
+        "static.txt": "dca219661bb187d3ac84dd7f34bd2442b62980bc07ac815be29c1d5dcbcb971e",
+        "stdout.bin": "9fa67c8778fd46b7458467ef814c1c673b270f771ead37eeb1432835478068a5"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "nominal/static2": {
+      "receipt_sha256": "f1c57ecd22a74a87e06732d764f9a5dc9d37c2200b1102971fd9730d224153dd",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "static2.spice": "659ce3838c2ed7201b824a6dafc291a3156cf3e7df6116361b2f86d205a78ad9"
+      },
+      "output_sha256": {
+        "static2.txt": "1fcf57b360f6719dd59f2e7644fb068361e4f53ca3d8e65cfee2631d5c8f2dd1",
+        "stdout.bin": "cb49be1f667a5d459ddf5ce4d27d4c7a78528dd79993e524964745a095a03a67"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "tight-original-reset/range_m": {
+      "receipt_sha256": "71dd78b25dfc34343b05bf3e79a34392dc7aa81f31656f36d0d06369eac839c7",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "range_m.spice": "f9fcb616d3673a043573c2493f5ecf8bb582825a84a5600b59f20195441aa8ef"
+      },
+      "output_sha256": {
+        "range_m.txt": "242bef8726d5237c5e8f8673e37e003164c9e1a0d5162bbeab4d491b7d8d483b",
+        "stdout.bin": "7479bef2cad7cf339323ec62f8b71eb76e729e98a9b9172660681d858564376b"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "tight-original-reset/stop_p25": {
+      "receipt_sha256": "34446faec41e8bb3ccf5d5e2b7db824ee15a5431c5bc59649e5905f1db8469e5",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "stop_p25.spice": "a48b6aea7948b5667c9ff4e6b238edbfb044fb3e47fdf20fa39677e039dba274"
+      },
+      "output_sha256": {
+        "stop_p25.txt": "fb32a1aab0920400f8ad75be7ce8f7b56069b41db05e568c9eca01817dc6a10c",
+        "stdout.bin": "6424149ab9b259c6a5a1dced85d0e15bc539171cf01de08f8adc669da9ac59c2"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "tight-balanced-reset/range_p": {
+      "receipt_sha256": "cb7af630167052f1798362e7c11eb6c4a3d905a231fa9b4b272b63ef475122dc",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "range_p.spice": "24436e6e1bc50f4f1a2fb5b13d45c2f3084ad0eb00a5f7a7af2d1cff44a265bc"
+      },
+      "output_sha256": {
+        "range_p.txt": "b47d481f394946f70c4955b4706c9c254b18b0282519bea1e673f5a1ec056212",
+        "stdout.bin": "5b6617635d0c585de24929431dddfd29db7132670fc67a34277f0cd04b0efde2"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "intermediate/stop_m25": {
+      "receipt_sha256": "8a39b174f99898cf5cf2fcdc4e62d36412f273d8b7bac8bab26159725c9669c4",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "stop_m25.spice": "14709777cebda24eaa5c4d5100853ceff98a5f1cbf5c001f3ad62c94160159bb"
+      },
+      "output_sha256": {
+        "stop_m25.txt": "40960e956eb29c2f49b7319e397a80a84f59c382768df97ccbaef545d9b4ff88",
+        "stdout.bin": "e07032afa9b8f841e3bf50fdfe3988fb344b9075c1eafc78f8e01d3171510768"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "intermediate/stop_p31": {
+      "receipt_sha256": "ad45cd5600bb51391ab8eed049cfd623a12fafc4c4ab4d28c4592ce56acd9679",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "stop_p31.spice": "782b1ee61fb6db6ca74cdc8e01de210d5c4621c12f339bc372ca90403a603910"
+      },
+      "output_sha256": {
+        "stop_p31.txt": "8295c0c93a005971b20fd3ffaafa4d95dbdd9b42d473605e7b2ab107709f6972",
+        "stdout.bin": "76e2e82115c9d7a90443c0e968a37296dda94150add41ecc0f3cbb508408ed30"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "exploratory/range_m": {
+      "receipt_sha256": "6b2efe43f997a1b8eb6f6e7504820279153b12df07697b9f07d2a314125ab958",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "range_m.spice": "9661487a28f3a6b62977892be25d2250b58d309fe799cf346f064d0adc4d230c"
+      },
+      "output_sha256": {
+        "range_m.txt": "89bba38e942878e03e09be763092242b254e857302052307f513234c15fc0598",
+        "stdout.bin": "4dce5f3d633e81869baaa84d18b2a8376e8ffe2200d1f19cdd0b96d10636404f"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "exploratory/stop_m31": {
+      "receipt_sha256": "171b67fee01459a1f7fe0c93dad91ef4b39bb57bf6e9259a6caf4330f6defd88",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "stop_m31.spice": "1e44db9bdfd2118691d259b05756b01324b2cbbb9d534ef5eb86e673a7cfd079"
+      },
+      "output_sha256": {
+        "stop_m31.txt": "6793c869defe08cfc824e4fc424979b98c2303e8f91e2737b49a8aea0b301185",
+        "stdout.bin": "b0df0a1ca4312514faca7c06b338b085d75ccaa824b0d57d2a76d5e081a196b4"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "exploratory/stop_p31": {
+      "receipt_sha256": "a0321556596224c875fa5f9fa37c27cad029e8945ebf96ff75d6fc51c1968dcf",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "stop_p31.spice": "e016a5e16285078f4e65f16b50e5cec1d9603f655689cd7dcd79e3e843654843"
+      },
+      "output_sha256": {
+        "stop_p31.txt": "92b455c04291df4339769cbd0c1bb0ed0fca339396aafd003e7b0eb566179bb0",
+        "stdout.bin": "f399700c8b25731f19756db784d27e1b57160f403115a8b1d2b91031c29b9dbd"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    },
+    "prefix/sin1k_65": {
+      "receipt_sha256": "a565767567d0e2646fffb56d35ba50469a132ea4edb395affc3225e28408c4df",
+      "input_sha256": {
+        "sd2_modulator.spice": "a815e8947b73c226e83323c1b6339632d2761efc39a2064548b3fd7395295359",
+        "sin1k_65.spice": "cd5bea669eff9aa44ed9f096ad59051ff83032634b7756dde3e55a9bf4c3e165"
+      },
+      "output_sha256": {
+        "samples.txt": "771992ebbd91e5ec275ce65576a3fc9491ef259fa64b25860e04e6f1c3760903",
+        "held.txt": "77a1cc657ebb8c7fee8d396bfbfbfd3d60a9a7b6c73677eeefeabcad49f3b21e",
+        "extrema.txt": "785889fdc9521ec65cd6363b7c7d907db993b86343b4f0bd25b5686f748d18b6",
+        "stdout.bin": "c3ff6c1b3c1703604c5259d0740566d0b733ac4a3f81d90ad62da5443b96c6ba"
+      },
+      "engine_version": "ngspice-47 : Circuit level simulation program"
+    }
+  },
+  "unfinished_or_rejected": {
+    "nominal/stop_p25": "no completed, verified run receipt",
+    "intermediate/range_m": "no completed, verified run receipt",
+    "intermediate/range_p": "no completed, verified run receipt",
+    "intermediate/stop_m31": "no completed, verified run receipt",
+    "exploratory/range_p": "no completed, verified run receipt"
+  }
+}

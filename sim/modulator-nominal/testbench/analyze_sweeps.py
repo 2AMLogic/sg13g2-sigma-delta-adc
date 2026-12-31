@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Loaded-waveform numbers from the stimulus sweeps.
+
+    python3 analyze_sweeps.py <unit-root>...   # directories holding <case>/
+"""
+
+import json
+import pathlib
+import re
+import sys
+
+import numpy as np
+
+import decks as d
+
+COLS = d.PINS + ["dout", "vinp", "vinn"]
+# first clock whose state update is scored: 8 clocks after reset release
+FIRST = d.FIRST
+
+
+def meas(text):
+    return {m[0]: float(m[1]) for m in
+            re.findall(r"^((?:start|run)_\w+)\s*=\s*(\S+)", text, re.M)}
+
+
+def samples(path, columns, count, offset):
+    a = np.loadtxt(path, ndmin=2)
+    if (a.shape != (count, len(columns) + 1) or not np.isfinite(a).all()
+            or not np.allclose(a[:, 0], np.arange(count) * d.T + offset,
+                               rtol=0, atol=2e-13)):
+        raise ValueError(f"{path}: expected {count} consecutive samples at the specified phase")
+    return dict(zip(columns, a[:, 1:].T, strict=True))
+
+
+def source_input(name, times):
+    """Differential voltage of the generated input sources at ``times``."""
+    kind, amp, freq, _ = d.CASES[name]
+    if kind == "dc":
+        return np.full(times.shape, amp * d.D)
+    phase = np.deg2rad((90 - 360 * freq * d.RST_END) % 360)
+    return amp * d.D * np.sin(2 * np.pi * freq * times + phase)
+
+
+def acquisition(name, k, held, x1, y):
+    """Worst held-charge error against each source, in ppm of a full step.
+
+    The transfer score takes its demand from the charge that arrived, so it
+    cannot see a charge that never arrived. Capacitors here are bottom minus top.
+    """
+    # The top plates open between the source clock's fall and the held read.
+    ends = [source_input(name, k*d.T + t) for t in (d.T/2 + d.T0, d.HOLD_OFFSET)]
+    vin = held["input1"][k]
+    errors = {"input1": vin - np.clip(vin, np.minimum(*ends), np.maximum(*ends)),
+              "dac1": held["dac1"][k] + y[k] * d.D,
+              # stage one holds its previous update throughout phase one
+              "input2": held["input2"][k] - x1[k-1],
+              "dac2": held["dac2"][k] + y[k] * d.D}
+    swing = float(np.ptp(x1[k-1]))
+    if not swing > 0:
+        raise ValueError(f"{name}: interstage source never stepped")
+    full = {"input1": 2 * 0.65 * d.D, "dac1": 2 * d.D, "input2": swing, "dac2": 2 * d.D}
+    return {f"acq_{q}_ppm": float(np.abs(e).max() / full[q] * 1e6) for q, e in errors.items()}
+
+
+def case(unit, *, count=None):
+    full_count = d.CASES[unit.name][3]
+    count = full_count if count is None else count
+    if not FIRST < count <= full_count:
+        raise ValueError(f"{unit.name}: invalid diagnostic capture length")
+    v = samples(unit / "samples.txt", COLS, count, d.T)
+    cap = samples(unit / "held.txt", list(d.PLATES) + list(d.GATES), count, d.HOLD_OFFSET)
+    for gate in d.GATES:
+        drive = d.VDD - cap[gate] if gate.endswith("b") else cap[gate]
+        on = gate in ("p1", "p1b")
+        invalid = drive < d.VDD - 0.35 if on else drive > 0.35
+        if invalid[FIRST:].any():
+            raise ValueError(f"{unit.name}: {gate} outside the bottom-plate sampling aperture")
+    x1 = v["o1p"] - v["o1n"]
+    x2 = v["o2p"] - v["o2n"]
+    bits = (v["dout"] > 0.6).astype(int)
+    y = 2 * bits - 1
+    k = np.arange(FIRST, count)
+    vin = cap["input1"]
+    step1 = (vin[k] + cap["dac1"][k] - d.dac_target(1, y[k])) / 8
+    step2 = 0.5 * cap["input2"][k] + (cap["dac2"][k] - d.dac_target(2, y[k])) / 8
+    r1 = np.diff(x1)[k-1] - step1
+    r2 = np.diff(x2)[k-1] - step2
+    cm = {s: (v[f"o{s}p"] + v[f"o{s}n"])[k] / 2 for s in (1, 2)}
+    m = meas((unit / "extrema.txt").read_text())
+    if not all(np.isfinite(value) for value in m.values()):
+        raise ValueError(f"{unit.name}: non-finite measured extrema")
+    out = {"clocks": count, "scored_clocks": int(len(k)),
+           "mean_y": float(y[k].mean()), "mean_u": float(vin[k].mean() / d.D),
+           "int1_resid_rms_uv": float(np.sqrt(np.mean(r1**2)) * 1e6),
+           "int1_resid_max_uv": float(np.abs(r1).max() * 1e6),
+           "int2_resid_rms_uv": float(np.sqrt(np.mean(r2**2)) * 1e6),
+           "int2_resid_max_uv": float(np.abs(r2).max() * 1e6),
+           "int1_peak_sampled_v": float(np.abs(x1[k]).max()),
+           "int2_peak_sampled_v": float(np.abs(x2[k]).max()),
+           "int1_peak_wave_v": max(abs(m["run_d1_min"]), abs(m["run_d1_max"])),
+           "int2_peak_wave_v": max(abs(m["run_d2_min"]), abs(m["run_d2_max"])),
+           "startup_int1_peak_v": max(abs(m["start_d1_min"]), abs(m["start_d1_max"])),
+           "startup_int2_peak_v": max(abs(m["start_d2_min"]), abs(m["start_d2_max"])),
+           "cm1_min_v": float(cm[1].min()), "cm1_max_v": float(cm[1].max()),
+           "cm2_min_v": float(cm[2].min()), "cm2_max_v": float(cm[2].max())}
+    out.update(acquisition(unit.name, k, cap, x1, y))
+    # Expose cancellation steps and both reversal directions in the real
+    # trajectory so a stopped-phase campaign can select the limiting clocks.
+    for stage, step in ((1, step1), (2, step2)):
+        candidates = {"all": np.arange(len(k))}
+        for sign in (-1, 1):
+            candidates[f"reversal_{sign:+d}"] = np.flatnonzero((y[k] == sign) & (y[k-1] != sign))
+        for label, indices in candidates.items():
+            if len(indices):
+                i = indices[np.argmin(np.abs(step[indices]))]
+                out[f"int{stage}_smallest_{label}"] = dict(
+                    clock=int(k[i]), step_v=float(step[i]), y=int(y[k[i]]),
+                    previous_y=int(y[k[i]-1]))
+    for w in ("start", "run"):
+        for p in d.PINS:
+            out[f"{w}_{p}_min_v"] = m[f"{w}_{p}_min"]
+            out[f"{w}_{p}_max_v"] = m[f"{w}_{p}_max"]
+    return out, bits
+
+
+def collect(roots):
+    res, bits = {}, {}
+    for root in roots:
+        for unit in sorted(pathlib.Path(root).iterdir()):
+            if (unit / "samples.txt").is_file():
+                res[unit.name], bits[unit.name] = case(unit)
+    return res, bits
+
+
+if __name__ == "__main__":
+    res, _ = collect(sys.argv[1:])
+    json.dump(res, sys.stdout, indent=1)

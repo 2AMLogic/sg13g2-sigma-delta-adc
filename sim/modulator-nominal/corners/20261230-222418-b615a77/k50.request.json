@@ -1,0 +1,104 @@
+{
+ "backend": "batch",
+ "models": {
+  "pdk": "ihp-sg13g2"
+ },
+ "decks": [
+  {
+   "id": "sin1k_50_s0",
+   "deck": "sin1k_50_s0.spice",
+   "inputs": [
+    "sd2_modulator.spice"
+   ],
+   "outputs": [
+    "samples.txt"
+   ],
+   "timeout_s": 3400
+  },
+  {
+   "id": "sin1k_50_s1",
+   "deck": "sin1k_50_s1.spice",
+   "inputs": [
+    "sd2_modulator.spice"
+   ],
+   "outputs": [
+    "samples.txt"
+   ],
+   "timeout_s": 3400
+  },
+  {
+   "id": "sin1k_50_s2",
+   "deck": "sin1k_50_s2.spice",
+   "inputs": [
+    "sd2_modulator.spice"
+   ],
+   "outputs": [
+    "samples.txt"
+   ],
+   "timeout_s": 3400
+  },
+  {
+   "id": "sin1k_50_s3",
+   "deck": "sin1k_50_s3.spice",
+   "inputs": [
+    "sd2_modulator.spice"
+   ],
+   "outputs": [
+    "samples.txt"
+   ],
+   "timeout_s": 3400
+  },
+  {
+   "id": "sin1k_50_s4",
+   "deck": "sin1k_50_s4.spice",
+   "inputs": [
+    "sd2_modulator.spice"
+   ],
+   "outputs": [
+    "samples.txt"
+   ],
+   "timeout_s": 3400
+  },
+  {
+   "id": "sin1k_50_s5",
+   "deck": "sin1k_50_s5.spice",
+   "inputs": [
+    "sd2_modulator.spice"
+   ],
+   "outputs": [
+    "samples.txt"
+   ],
+   "timeout_s": 3400
+  },
+  {
+   "id": "sin1k_50_s6",
+   "deck": "sin1k_50_s6.spice",
+   "inputs": [
+    "sd2_modulator.spice"
+   ],
+   "outputs": [
+    "samples.txt"
+   ],
+   "timeout_s": 3400
+  },
+  {
+   "id": "sin1k_50_s7",
+   "deck": "sin1k_50_s7.spice",
+   "inputs": [
+    "sd2_modulator.spice"
+   ],
+   "outputs": [
+    "samples.txt"
+   ],
+   "timeout_s": 3400
+  }
+ ],
+ "options": {
+  "threads_per_worker": 1,
+  "max_workers": 8
+ },
+ "batch": {
+  "capacity_wait_s": 600,
+  "job_timeout_s": 3600
+ }
+}

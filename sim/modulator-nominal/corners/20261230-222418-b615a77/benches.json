@@ -1,0 +1,22 @@
+{
+ "clock": {
+  "overlap_samples": 0,
+  "min_gap_p1_to_p2_ns": 1.084319999999743,
+  "min_gap_p2_to_p1_ns": 1.0323699999999714,
+  "p1_high_ns": 120.8112066666666,
+  "p2_high_ns": 120.73236066666674,
+  "early_fall_lead_p1_ns": 1.0850968749998744,
+  "early_fall_lead_p2_ns": 1.0622006666667108,
+  "vdd_current_ma": 1.4159404828079538,
+  "gate_on_threshold_v": 0.35
+ },
+ "static": {
+  "gain_at_zero": 59639.67240000221,
+  "gain_at_0p36v": 52583.57733509757,
+  "swept_output_v": 0.5499779238425999,
+  "stage1_gain_needed": 25833.333333333332,
+  "stage1_linear_range_v": 0.5499779238365999,
+  "stage2_gain_needed": 35833.33333333333,
+  "stage2_linear_range_v": 0.4949815363994
+ }
+}
