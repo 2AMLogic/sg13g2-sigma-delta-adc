@@ -6,6 +6,7 @@
 Nominal tuple: MOS tt, MIM typical, 27 C, VDDA = VDDD = 1.20 V, 4.096 MHz.
 """
 
+import argparse
 import json
 import pathlib
 import shutil
@@ -152,7 +153,18 @@ def stimulus(name):
             f"sin(0.6 {-half:.6f} {freq:g} 0 0 {phase:.6f})")
 
 
-def sweep_deck(name, *, clocks=None, reltol=1e-3, tight=False):
+def edge_breakpoints():
+    """Unloaded PWL source imposing time points across the clock delay chain transitions."""
+    points = [(0., 0)]
+    for edge, start_ns, end_ns in ((T0, 2.35, 3.85), (T0 + T / 2, 3.85, 5.25)):
+        for i in range(round((end_ns - start_ns) / 0.1) + 1):
+            points.append((edge + (start_ns + i * 0.1) * 1e-9, i % 2))
+    points.append((T, 0))
+    knots = " ".join(f"{time:.15e} {voltage:g}" for time, voltage in points)
+    return f"Vedge edge_grid 0 pwl({knots} r=0)\n"
+
+
+def sweep_deck(name, *, clocks=None, reltol=1e-3, tight=False, refine_edges=False):
     kind, amp, freq, full_clocks = CASES[name]
     clocks = full_clocks if clocks is None else clocks
     if not FIRST < clocks <= full_clocks:
@@ -206,6 +218,7 @@ def sweep_deck(name, *, clocks=None, reltol=1e-3, tight=False):
     return (header(f"{name}: {kind} {amp:+.2f} D")
             + sources(p, n, ramp_during_reset=True)
             + f"Vclk clk 0 pulse(0 {VDD} {T0:g} 0.2n 0.2n {T / 2 - 0.2e-9:.9e} {T:.12e})\n"
+            + (edge_breakpoints() if refine_edges else "")
             + f"Vrst rst 0 pwl(0 {VDD} {RST_END:g} {VDD} {RST_END + 1e-9:.9e} 0)\n"
             + f"X vinp vinn vrefp vrefn vcm clk rst dout doutb vdd 0 sd2_modulator\n"
             + reset_nodeset("x.xl.", "x.")
@@ -213,10 +226,10 @@ def sweep_deck(name, *, clocks=None, reltol=1e-3, tight=False):
             + control("\n".join(body)))
 
 
-def request(build, stem, names):
+def request(build, stem, names, *, refine_edges=False):
     decks = []
     for name in names:
-        (build / f"{name}.spice").write_text(sweep_deck(name))
+        (build / f"{name}.spice").write_text(sweep_deck(name, refine_edges=refine_edges))
         decks.append({"id": name, "deck": f"{name}.spice",
                       "inputs": ["sd2_modulator.spice"],
                       "outputs": SWEEP_FILES, "timeout_s": 3400})
@@ -226,15 +239,20 @@ def request(build, stem, names):
     (build / f"{stem}.request.json").write_text(json.dumps(req, indent=1) + "\n")
 
 
-def main(build):
+def main(build, *, refine_edges=False):
     build.mkdir(parents=True, exist_ok=True)
     shutil.copy(NETLIST, build / NETLIST.name)
-    request(build, "short", [n for n in CASES if not n.startswith("sin1k")])
+    request(build, "short", [n for n in CASES if not n.startswith("sin1k")], refine_edges=refine_edges)
     # The continuous 1 ms runs exceed the short-deck fleet wall time.
     for name in CASES:
         if name.startswith("sin1k"):
-            (build / f"{name}.spice").write_text(sweep_deck(name))
+            (build / f"{name}.spice").write_text(sweep_deck(name, refine_edges=refine_edges))
 
 
 if __name__ == "__main__":
-    main(pathlib.Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build", type=pathlib.Path)
+    parser.add_argument("--refine-edges", action="store_true",
+                        help="impose additional integration breakpoints near delayed switch transitions")
+    args = parser.parse_args()
+    main(args.build.resolve(), refine_edges=args.refine_edges)

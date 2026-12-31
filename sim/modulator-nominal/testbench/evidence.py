@@ -112,6 +112,7 @@ def verify_runs(bench, sweep=None, *, partial_sweep=False):
                 missing.append(name)
                 del units[name]
     bench_clocks = {}
+    sweep_grids = {}
     for name, unit in units.items():
         batch = name in batch_units
         if batch:
@@ -121,7 +122,16 @@ def verify_runs(bench, sweep=None, *, partial_sweep=False):
             if receipt["pdk_variant"] != "ihp-sg13g2":
                 raise ValueError(f"{name}: unexpected local PDK")
             versions.add(receipt["pdk_version"])
-        verify_unit(unit, netlist, receipt, ngspice_min=pins["ngspice_min_major"], batch=batch)
+        generated = None
+        if name in d.CASES:
+            # Regenerate the entire selected deck, including the unloaded
+            # breakpoint source. Any change elsewhere still invalidates the run.
+            refined = d.sweep_deck(name, refine_edges=True)
+            use_refined = (unit/f"{name}.spice").read_text() == refined
+            generated = refined if use_refined else d.sweep_deck(name)
+            sweep_grids[name] = "refined clock edges" if use_refined else "default"
+        verify_unit(unit, netlist, receipt, ngspice_min=pins["ngspice_min_major"], batch=batch,
+                    deck_text=generated)
         bench_clocks[name] = clock_hz(unit/f"{name}.spice")
         engines.add(receipt["engine_version"])
     pin = pins["pdk_version"]
@@ -129,4 +139,4 @@ def verify_runs(bench, sweep=None, *, partial_sweep=False):
         raise ValueError(f"Inconsistent or unpinned simulator PDK revisions: {versions}")
     return units, reference, {"netlist_sha256": netlist, "pdk_variant": "ihp-sg13g2",
                               "pdk_version": versions.pop(), "simulators": sorted(engines),
-                              "batch_job": job, "bench_fclk_hz": bench_clocks, "unmeasured_benches": sorted(missing)}
+                              "batch_job": job, "sweep_time_grids": sweep_grids, "bench_fclk_hz": bench_clocks, "unmeasured_benches": sorted(missing)}

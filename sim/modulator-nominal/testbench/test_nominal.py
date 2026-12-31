@@ -49,7 +49,9 @@ class NominalEvidence(unittest.TestCase):
         self.assertEqual(result["capacitors"]["dac2"]["tight_plus_change_ppm"], 24.)
         other = y.copy()
         other[decks.FIRST - 1] = -1
-        self.assertFalse(check_prefixes.paired_result(coarse, (other, errors, steps))["passed"])
+        mismatch = check_prefixes.paired_result(coarse, (other, errors, steps))
+        self.assertEqual(mismatch["grade"], "incomplete")
+        self.assertNotIn("change_ppm", mismatch["capacitors"]["dac2"])
 
     def test_partial_sweeps_require_both_replay_inputs(self):
         with TemporaryDirectory() as tmp:
@@ -61,7 +63,8 @@ class NominalEvidence(unittest.TestCase):
                 unit.mkdir(parents=True)
                 shutil.copyfile(decks.NETLIST, unit/decks.NETLIST.name)
                 spice = unit/f"{name}.spice"
-                spice.write_text(evidence.expected_deck(name))
+                spice.write_text(decks.sweep_deck(name, refine_edges=True) if name == "dc_m50"
+                                 else evidence.expected_deck(name))
                 outputs = [*(decks.SWEEP_FILES if name in decks.CASES else [f"{name}.txt"]), "stdout.bin"]
                 for filename in outputs:
                     (unit/filename).write_bytes(b"fixture")
@@ -72,7 +75,19 @@ class NominalEvidence(unittest.TestCase):
                 (unit/"run.json").write_text(json.dumps(receipt))
             _, _, info = evidence.verify_runs(bench, sweep, partial_sweep=True)
             self.assertEqual(set(info["unmeasured_benches"]), set(decks.CASES) - {"dc_p50", "dc_m50"})
-            (sweep/"out-short/dc_m50/run.json").unlink()
+            self.assertEqual(info["sweep_time_grids"], {"dc_p50": "default", "dc_m50": "refined clock edges"})
+            unit = sweep/"out-short/dc_m50"
+            spice = unit/"dc_m50.spice"
+            valid = spice.read_text()
+            self.assertEqual(valid.replace(decks.edge_breakpoints(), ""), decks.sweep_deck("dc_m50"))
+            spice.write_text(valid.replace("Rrp rp0 vrefp 100", "Rrp rp0 vrefp 99"))
+            receipt = json.loads((unit/"run.json").read_text())
+            receipt["input_sha256"][spice.name] = sha(spice)
+            (unit/"run.json").write_text(json.dumps(receipt))
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                evidence.verify_runs(bench, sweep, partial_sweep=True)
+            spice.write_text(valid)
+            (unit/"run.json").unlink()
             with self.assertRaises(FileNotFoundError):
                 evidence.verify_runs(bench, sweep, partial_sweep=True)
 
@@ -111,7 +126,14 @@ class NominalEvidence(unittest.TestCase):
                 sweeps, data("replay.json"), ranges, [])
         _, baseline = make_record.render(*args)
         self.assertFalse(any("loaded charge transfer" in check for check in baseline))
+        partial = dict(args[0], unmeasured_benches=["sin1k_65"])
+        report, _ = make_record.render(partial, *args[1:])
+        row = next(line for line in report.splitlines() if line.startswith("| Stage 1 loaded charge"))
+        self.assertTrue(row.endswith("incomplete |"))
         sweeps["dc_p65"]["int1_resid_max_uv"] = 100_000
+        report, _ = make_record.render(partial, *args[1:])
+        row = next(line for line in report.splitlines() if line.startswith("| Stage 1 loaded charge"))
+        self.assertTrue(row.endswith("**FAIL** |"))
         _, failed = make_record.render(*args)
         self.assertEqual(set(failed) - set(baseline),
                          {"Stage 1 loaded charge transfer and overload (including startup)"})

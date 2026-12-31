@@ -121,6 +121,14 @@ python "$TB/check_prefixes.py" compare "$W"
 python "$TB/make_record.py" "$W/bench" --sweep "$W/sweep" --prefixes "$W"
 ```
 
+For a sweep that aborts at the delayed gate transition, regenerate the decks
+with `python "$TB/decks.py" "$W/refined" --refine-edges` and run the affected
+unit in a fresh output directory. An unloaded periodic PWL source requests
+0.1 ns integration breakpoints around the delayed rising and falling edges.
+Both profiles use the same circuit, sources, integration method and tolerances.
+The recorder verifies the entire generated deck and identifies the time grid
+of each completed sweep in `provenance.json`.
+
 Each local unit runs in a fresh directory. Independent units may run in
 parallel. The same local runner can populate `out-short` with the nine DC
 and 8 kHz decks. For a bench-only record, use

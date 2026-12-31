@@ -126,6 +126,11 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops, *, replay
                                                   and not clock["dac_selector_overlap_ns"])))
     rows.extend(settling_bounds(settle, sweeps, stops, clocks))
     missing = prov.get("unmeasured_benches", [])
+    absent_cases = set(missing).intersection(d.CASES)
+
+    def sweep_grade(passed):
+        return "incomplete" if passed and absent_cases else ok(passed)
+
     for s in (1, 2):
         if set(missing).intersection(loaded.RANGES):
             rows.append((f"Stage {s} loaded range", "both polarities", "incomplete walks", "unmeasured"))
@@ -154,20 +159,20 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops, *, replay
             rows.append((f"Stage {s} loaded charge transfer and overload (including startup)",
                          f"{lower:+.4f} to {upper:+.4f} V, residual <= {bound:.2f} uV",
                          f"{lo:+.4f} to {hi:+.4f} V, {resid:.2f} uV",
-                         ok(rng > 0 and lower <= lo <= hi <= upper and resid <= bound)))
+                         sweep_grade(rng > 0 and lower <= lo <= hi <= upper and resid <= bound)))
     if sweeps:
         scores = [(r[f"acq_{c}_ppm"], n, c) for n, r in sweeps.items()
                   for c in d.PLATES if f"acq_{c}_ppm" in r]
         if len(scores) == len(sweeps) * len(d.PLATES):
             worst_ppm, name, cap = max(scores)
-            result = (f"{worst_ppm:.2f} ppm ({name}, {cap})", ok(worst_ppm <= 10))
+            result = (f"{worst_ppm:.2f} ppm ({name}, {cap})", sweep_grade(worst_ppm <= 10))
         else:
             result = ("unmeasured", "incomplete")
         rows.append(("Sweep acquisition against the driven sources", "<= 10 ppm of a full step", *result))
         cm = max(max(abs(top(f"cm{s}_max_v") - 0.6), abs(low(f"cm{s}_min_v") - 0.6))
                  for s in (1, 2))
         rows.append(("Sampled common mode", "0.600 V +/- 50 mV", f"{cm*1e3:.1f} mV error",
-                     ok(cm <= loaded.CM_LIMIT)))
+                     sweep_grade(cm <= loaded.CM_LIMIT)))
         if replay_exit:
             log = f"../corners/{prov['record']}/replay.log"
             replay_result = f"exit status {replay_exit}, [Icarus transcript]({log})"
@@ -183,16 +188,18 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops, *, replay
     if precision:
         for name, result in precision.items():
             values = result["capacitors"]
-            cap = max(values, key=lambda c: values[c]["tight_plus_change_ppm"])
-            worst = values[cap]["tight_plus_change_ppm"]
+            if all("tight_plus_change_ppm" in v for v in values.values()):
+                worst, cap = max((v["tight_plus_change_ppm"], c) for c, v in values.items())
+                measured = f"{worst:.2f} ppm ({cap})"
+            else:
+                measured = f"unpaired histories, differing DAC clocks {result['differing_latch_clocks']}"
+            grade = "**FAIL**" if result["grade"] == "fail" else result["grade"]
             rows.append((f"{name} numerical convergence", "tight error + observed change <= 10 ppm",
-                         f"{worst:.2f} ppm ({cap}), differing DAC clocks {result['differing_latch_clocks']}",
-                         ok(result["passed"])))
+                         measured, grade))
     elif sweeps:
         rows.append(("Numerical convergence in the two 48-clock prefixes", "10 ppm acquisition budget",
                      "unmeasured", "incomplete"))
 
-    absent_cases = set(missing).intersection(d.CASES)
     if absent_cases:
         rows.append(("Continuous sweep coverage", "all 12 cases",
                      "missing " + ", ".join(sorted(absent_cases)), "incomplete"))
@@ -265,7 +272,7 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops, *, replay
                 if row:
                     L.append(f"| {name} | {stage} | {row['step_v']*1e6:+.3f} | "
                              f"{row['clock']} | {row['previous_y']:+d} / {row['y']:+d} |")
-        L += ["", "## OTA pin extrema over all sweep cases (V)", "",
+        L += ["", "## OTA pin extrema over the recorded sweep cases (V)", "",
                   "| Pin | startup min / max | run min / max |", "|---|---|---|"]
         for p in d.PINS:
             L.append(f"| {p} | {low(f'start_{p}_min_v'):.3f} / {top(f'start_{p}_max_v'):.3f} | "

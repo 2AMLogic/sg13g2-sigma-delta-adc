@@ -34,14 +34,20 @@ def paired_result(coarse, tight):
     caps = {}
     for cap in d.PLATES:
         scale = 1e6 / min(f0[cap], f1[cap])
-        shift = np.abs(e1[cap] - e0[cap]) * scale
-        # Leave headroom for the observed solver movement at each instant.
-        budget = np.abs(e1[cap]) * scale + shift
         caps[cap] = dict(coarse_ppm=float(np.max(np.abs(e0[cap])) * scale),
-                         tight_ppm=float(np.max(np.abs(e1[cap])) * scale),
-                         change_ppm=float(max(shift)), tight_plus_change_ppm=float(max(budget)))
-    within_budget = all(c["tight_plus_change_ppm"] <= 10 for c in caps.values())
-    return dict(differing_latch_clocks=mismatch, capacitors=caps, passed=scored_history_matches and within_budget)
+                         tight_ppm=float(np.max(np.abs(e1[cap])) * scale))
+        if scored_history_matches:
+            shift = np.abs(e1[cap] - e0[cap]) * scale
+            # Leave headroom for the observed solver movement at each instant.
+            budget = np.abs(e1[cap]) * scale + shift
+            caps[cap].update(change_ppm=float(max(shift)), tight_plus_change_ppm=float(max(budget)))
+    if any(max(c["coarse_ppm"], c["tight_ppm"]) > 10 for c in caps.values()):
+        grade = "fail"
+    elif not scored_history_matches:
+        grade = "incomplete"
+    else:
+        grade = "pass" if all(c["tight_plus_change_ppm"] <= 10 for c in caps.values()) else "fail"
+    return dict(differing_latch_clocks=mismatch, capacitors=caps, grade=grade, passed=grade == "pass")
 
 
 def compare(root):
