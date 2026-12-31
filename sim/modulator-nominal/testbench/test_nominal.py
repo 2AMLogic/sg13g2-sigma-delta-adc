@@ -467,7 +467,12 @@ class NominalEvidence(unittest.TestCase):
             good["dac1"][k] = good["dac2"][k] = -y*decks.D
             full_y = np.zeros(80, int)
             full_y[k] = y
-            self.assertLess(max(analyze_sweeps.acquisition(name, k, good, x1, full_y).values()), 1e-6)
+            score = analyze_sweeps.acquisition(name, k, good, x1, full_y)
+            end = analyze_sweeps.source_input(name, k * decks.T + decks.APERTURE_END)
+            aperture_ppm = np.max(abs(good["input1"][k] - end)) * 1e6 / (2 * .65 * decks.D)
+            self.assertAlmostEqual(score["acq_input1_ppm"], aperture_ppm)
+            self.assertEqual(score["acq_input1_min_ppm"], 0)
+            self.assertTrue(all(score[f"acq_{q}_ppm"] == 0 for q in ("dac1", "input2", "dac2")))
             for q in good:
                 for gain in (0., .1):
                     with self.subTest(name=name, q=q, gain=gain):

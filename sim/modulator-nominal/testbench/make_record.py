@@ -165,7 +165,10 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops, *, replay
                   for c in d.PLATES if f"acq_{c}_ppm" in r]
         if len(scores) == len(sweeps) * len(d.PLATES):
             worst_ppm, name, cap = max(scores)
-            result = (f"{worst_ppm:.2f} ppm ({name}, {cap})", sweep_grade(worst_ppm <= 10))
+            definite = max(sweeps[n].get("acq_input1_min_ppm", ppm) if c == "input1" else ppm
+                           for ppm, n, c in scores)
+            grade = "incomplete" if definite <= 10 < worst_ppm else sweep_grade(worst_ppm <= 10)
+            result = (f"up to {worst_ppm:.2f} ppm ({name}, {cap}), at least {definite:.2f} ppm", grade)
         else:
             result = ("unmeasured", "incomplete")
         rows.append(("Sweep acquisition against the driven sources", "<= 10 ppm of a full step", *result))

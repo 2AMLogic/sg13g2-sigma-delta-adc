@@ -48,9 +48,21 @@ def acquisition_errors(name, k, held, source_x1, y):
     cannot see a charge that never arrived. Capacitors here are bottom minus top.
     """
     # The captured gate rails bracket the top-plate release before the held read.
-    ends = [source_input(name, k*d.T + t) for t in (d.SOURCE_OFFSET, d.APERTURE_END)]
+    start = k * d.T + d.SOURCE_OFFSET
+    end = k * d.T + d.APERTURE_END
+    a, b = source_input(name, start), source_input(name, end)
+    lower, upper = np.minimum(a, b), np.maximum(a, b)
+    _, amplitude, freq, _ = d.CASES[name]
+    if freq:
+        # The generated sine peaks at reset release. The aperture can straddle
+        # one turning point, where the source is outside its endpoint interval.
+        turn = np.ceil(2 * freq * (start - d.RST_END)).astype(int)
+        inside = d.RST_END + turn / (2 * freq) <= end
+        peak = np.where(turn % 2 == 0, amplitude, -amplitude) * d.D
+        lower = np.where(inside, np.minimum(lower, peak), lower)
+        upper = np.where(inside, np.maximum(upper, peak), upper)
     vin = held["input1"][k]
-    errors = {"input1": vin - np.clip(vin, np.minimum(*ends), np.maximum(*ends)),
+    errors = {"input1": np.column_stack((vin - upper, vin - lower)),
               "dac1": held["dac1"][k] + y[k] * d.D,
               "input2": held["input2"][k] - source_x1[k],
               "dac2": held["dac2"][k] + y[k] * d.D}
@@ -63,7 +75,12 @@ def acquisition_errors(name, k, held, source_x1, y):
 
 def acquisition(name, k, held, source_x1, y):
     errors, full = acquisition_errors(name, k, held, source_x1, y)
-    return {f"acq_{q}_ppm": float(np.abs(e).max() / full[q] * 1e6) for q, e in errors.items()}
+    result = {f"acq_{q}_ppm": float(np.abs(e).max() / full[q] * 1e6) for q, e in errors.items()}
+    # Distinguish a demonstrated miss from uncertainty about the opening time.
+    lo, hi = errors["input1"].T
+    nearest = np.maximum(np.maximum(lo, -hi), 0)
+    result["acq_input1_min_ppm"] = float(nearest.max() / full["input1"] * 1e6)
+    return result
 
 
 def held_charges(unit, count):

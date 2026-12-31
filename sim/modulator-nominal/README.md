@@ -35,11 +35,18 @@ comparison to every scored held charge. The sweep reads the loaded stage-one
 output 0.25 ns after the falling source edge and verifies that both top-plate
 transistors are still driven on. At +0.65 ns it verifies both are off. For
 a sine the reference spans the commanded input during that opening interval.
+The scorer reports the largest possible error and the minimum consistent
+with that interval. A pass requires the entire interval to fit the budget.
+A demonstrated excess fails. An interval spanning the limit leaves the check incomplete.
 At +4.5 ns it reads all four capacitor voltages and the eight phase controls,
 before the bottom plates disconnect. The [paired baseline prefixes](records/20261231-074730-72306ed.md)
 quantify the original shared-plate error at two tolerances. On the revised
 circuit the [1 kHz prefixes and 8 kHz high-slope fixture](records/20261231-082705-93efdee.md)
 identify input acquisition excesses and record the default-grid transient failures.
+That diagnostic used the minimum distance to the aperture. Reproduce its
+numbers at its recorded analysis commit (`93efdee`). Current sweep summaries
+include this distance in `acq_input1_min_ppm` and the upper bound in
+`acq_input1_ppm`.
 
 The clock bench interpolates each gate's threshold crossings. It merges the
 NMOS and PMOS conduction intervals of each switch and reports the time that the

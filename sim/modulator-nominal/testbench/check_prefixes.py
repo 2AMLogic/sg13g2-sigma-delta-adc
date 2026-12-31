@@ -40,7 +40,7 @@ def paired_result(coarse, tight):
             shift = np.abs(e1[cap] - e0[cap]) * scale
             # Leave headroom for the observed solver movement at each instant.
             budget = np.abs(e1[cap]) * scale + shift
-            caps[cap].update(change_ppm=float(max(shift)), tight_plus_change_ppm=float(max(budget)))
+            caps[cap].update(change_ppm=float(np.max(shift)), tight_plus_change_ppm=float(np.max(budget)))
     if any(max(c["coarse_ppm"], c["tight_ppm"]) > 10 for c in caps.values()):
         grade = "fail"
     elif not scored_history_matches:
