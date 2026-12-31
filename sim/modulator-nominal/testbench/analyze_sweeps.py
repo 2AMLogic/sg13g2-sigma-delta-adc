@@ -32,6 +32,36 @@ def samples(path, columns, count, offset):
     return dict(zip(columns, a[:, 1:].T, strict=True))
 
 
+def source_input(name, times):
+    """Differential voltage of the generated input sources at ``times``."""
+    kind, amp, freq, _ = d.CASES[name]
+    if kind == "dc":
+        return np.full(times.shape, amp * d.D)
+    phase = np.deg2rad((90 - 360 * freq * d.RST_END) % 360)
+    return amp * d.D * np.sin(2 * np.pi * freq * times + phase)
+
+
+def acquisition(name, k, held, x1, y):
+    """Worst held-charge error against each source, in ppm of a full step.
+
+    The transfer score takes its demand from the charge that arrived, so it
+    cannot see a charge that never arrived. Capacitors here are bottom minus top.
+    """
+    # The top plates open between the source clock's fall and the held read.
+    ends = [source_input(name, k*d.T + t) for t in (d.T/2 + d.T0, d.HOLD_OFFSET)]
+    vin = held["input1"][k]
+    errors = {"input1": vin - np.clip(vin, np.minimum(*ends), np.maximum(*ends)),
+              "dac1": held["dac1"][k] + y[k] * d.D,
+              # stage one holds its previous update throughout phase one
+              "input2": held["input2"][k] - x1[k-1],
+              "dac2": held["dac2"][k] + y[k] * d.D}
+    swing = float(np.ptp(x1[k-1]))
+    if not swing > 0:
+        raise ValueError(f"{name}: interstage source never stepped")
+    full = {"input1": 2 * 0.65 * d.D, "dac1": 2 * d.D, "input2": swing, "dac2": 2 * d.D}
+    return {f"acq_{q}_ppm": float(np.abs(e).max() / full[q] * 1e6) for q, e in errors.items()}
+
+
 def case(unit, *, count=None):
     full_count = d.CASES[unit.name][3]
     count = full_count if count is None else count
@@ -73,6 +103,7 @@ def case(unit, *, count=None):
            "startup_int2_peak_v": max(abs(m["start_d2_min"]), abs(m["start_d2_max"])),
            "cm1_min_v": float(cm[1].min()), "cm1_max_v": float(cm[1].max()),
            "cm2_min_v": float(cm[2].min()), "cm2_max_v": float(cm[2].max())}
+    out.update(acquisition(unit.name, k, cap, x1, y))
     # Expose cancellation steps and both reversal directions in the real
     # trajectory so a stopped-phase campaign can select the limiting clocks.
     for stage, step in ((1, step1), (2, step2)):

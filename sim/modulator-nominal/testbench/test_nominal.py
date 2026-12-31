@@ -66,7 +66,8 @@ class NominalEvidence(unittest.TestCase):
                        transfer_v=1e-6, cm_v=.6)
                   for name, sign in loaded.RANGES.items() for stage in (1, 2)]
         sweeps = {"dc_p65": data("sweeps.json")["dc_p65"]}
-        args = (data("provenance.json"), settle, benches["clock"], benches["static"],
+        clock = dict(benches["clock"], overlap_ns=0., dac_selector_overlap_ns=0.)
+        args = (data("provenance.json"), settle, clock, benches["static"],
                 sweeps, data("replay.json"), ranges, [])
         _, baseline = make_record.render(*args)
         self.assertFalse(any("loaded charge transfer" in check for check in baseline))
@@ -113,7 +114,8 @@ class NominalEvidence(unittest.TestCase):
 
     def test_nominal_pass_requires_the_limiting_stop_for_each_stage(self):
         full_step = dict(case="settle", clock=16, ppm=2.)
-        forced = {f"acquisition_{cap}": full_step for cap in ("Cin", "Cdac1", "Cs2", "Cdac2")}
+        forced = {f"{kind}_{cap}": full_step for kind in ("acquisition", "source_acquisition")
+                  for cap in ("Cin", "Cdac1", "Cs2", "Cdac2")}
         forced.update({f"{metric}_int{s}": full_step for s in (1, 2) for metric in ("dynamic", "finite_gain")})
         step = dict(clock=25, step_v=.01, previous_y=-1, y=1)
         sweeps = {c: {f"int{s}_smallest_all": step for s in (1, 2)} for c in decks.CASES}
@@ -299,11 +301,76 @@ class NominalEvidence(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp)/"clock.txt"
             np.savetxt(path, np.c_[data, added])
-            self.assertEqual(analyze_benches.clock(path)["overlap_samples"], 0)
+            self.assertEqual(analyze_benches.clock(path)["overlap_ns"], 0)
             added[p2 > .85, 0] = decks.VDD
             np.savetxt(path, np.c_[data, added])
             score = analyze_benches.clock(path)
-            self.assertGreater(score["overlap_samples"], 0)
+            self.assertGreater(score["overlap_ns"], 0)
+
+    def test_selector_overlap_between_saved_samples_is_found(self):
+        names = analyze_benches.CLOCK_NODES + analyze_benches.DAC_PHASE1_GATES
+        step = 250e-12
+        t = decks.RST_END + np.arange(1, 9) * step
+        for suffix in ("", "1"):
+            v = {n: np.full(t.size, decks.VDD if n.rstrip("1").endswith("b") else 0.)
+                 for n in names}
+            # Complementary ramps over one interval: no sample sees both conducting.
+            v[f"hi{suffix}"] = np.where(np.arange(t.size) < 4, 1.2, 0.)
+            v[f"lo{suffix}"] = 1.2 - v[f"hi{suffix}"]
+            for n in ("p1", "p2"):
+                v[n] = np.where(np.arange(t.size) == (1 if n == "p1" else 6), 1.2, 0.)
+            with self.subTest(suffix=suffix), TemporaryDirectory() as tmp:
+                path = Path(tmp)/"clock.txt"
+                np.savetxt(path, np.c_[t, np.column_stack([v[n] for n in names])])
+                score = analyze_benches.clock(path)
+                # hi stays above 0.35 V for 17/24 of the ramp and lo exceeds it after 7/24.
+                self.assertAlmostEqual(score["dac_selector_overlap_ns"], 0.25*5/12, places=6)
+
+    def test_forced_acquisition_is_scored_against_the_sources(self):
+        def score(**gain):
+            phase1 = []
+            for sign in (1, -1):
+                row = dict(phase=1, case="settle", clock=16, y=-sign, vin_sign=sign,
+                           dac_reversal=True)
+                for name, full in (("Cin", .39), ("Cdac1", .6), ("Cs2", .2), ("Cdac2", .6)):
+                    target, got = sign*full, sign*full*gain.get(name, 1.)
+                    # A settled but wrong capacitor has no tail at all.
+                    row.update({f"{name}_step_v": 2*got, f"{name}_res_v": 0.,
+                                f"{name}_target_v": target, f"{name}_source_res_v": got - target})
+                phase1.append(row)
+            transfer = dict(phase1[0], phase=2)
+            for s in (1, 2):
+                transfer.update({f"int{s}_{q}_v": .1 for q in ("ideal", "res", "gainerr", "end")})
+            return analyze_settle.summary([*phase1, transfer])
+        for name in ("Cin", "Cdac1", "Cs2", "Cdac2"):
+            for gain in (0., .1):
+                with self.subTest(name=name, gain=gain):
+                    forced = score(**{name: gain})
+                    self.assertEqual(forced[f"acquisition_{name}"]["ppm"], 0)
+                    self.assertAlmostEqual(forced[f"source_acquisition_{name}"]["ppm"],
+                                           (1 - gain)*5e5, places=3)
+                    row = make_record.settling_bounds(forced, {}, [], {"settle": decks.FCLK})[0]
+                    self.assertEqual(row[3], "**FAIL**")
+
+    def test_sweep_acquisition_sees_missing_and_attenuated_charge(self):
+        k = np.arange(decks.FIRST, 80)
+        y = np.where(k % 2, 1, -1)
+        x1 = .2*np.sin(np.arange(80))
+        for name in ("dc_p65", "sin8k_65"):
+            good = {"input1": np.zeros(80), "input2": np.zeros(80),
+                    "dac1": np.zeros(80), "dac2": np.zeros(80)}
+            good["input1"][k] = analyze_sweeps.source_input(name, k*decks.T + decks.HOLD_OFFSET)
+            good["input2"][k] = x1[k-1]
+            good["dac1"][k] = good["dac2"][k] = -y*decks.D
+            full_y = np.zeros(80, int)
+            full_y[k] = y
+            self.assertLess(max(analyze_sweeps.acquisition(name, k, good, x1, full_y).values()), 1e-6)
+            for q in good:
+                for gain in (0., .1):
+                    with self.subTest(name=name, q=q, gain=gain):
+                        score = analyze_sweeps.acquisition(name, k, dict(good, **{q: gain*good[q]}),
+                                                           x1, full_y)
+                        self.assertGreater(score[f"acq_{q}_ppm"], 1e5)
 
     def test_clock_drives_common_mode_at_the_operating_point(self):
         clock = benches.clock_deck().splitlines()
@@ -429,6 +496,7 @@ class NominalEvidence(unittest.TestCase):
         # Stub the analog inputs, then publish a full record using real Icarus.
         historical = next(replay_circuit.CORNERS.glob("20261230-222418-*"))
         recorded = json.loads((historical/"benches.json").read_text())
+        recorded["clock"].update(overlap_ns=0., dac_selector_overlap_ns=0.)
         sweeps = json.loads((historical/"sweeps.json").read_text())
         ranges = [dict(case=name, stage=s, step_v=0.1, end_v=sign*0.5, transfer_v=1e-6, cm_v=0.6)
                   for name, sign in loaded.RANGES.items() for s in (1, 2)]

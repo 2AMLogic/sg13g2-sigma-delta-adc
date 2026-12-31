@@ -37,6 +37,14 @@ def analyze(path):
             vin, y = seq[k]
             row = dict(case="settle", clock=k, phase=phase, start_s=ts, eval_s=ev,
                        ref_s=ref, vin_sign=vin, y=y, dac_reversal=y != seq[k-1][1])
+            if phase == 1:
+                # Targets come from the sources, never from the capacitor itself:
+                # the commanded input and reference, and the loaded stage-one output.
+                # Capacitor voltages here are top minus bottom.
+                for name, target in (("Cin", -vin*b.VPK), ("Cdac1", y*b.d.D),
+                                     ("Cs2", -at(diff("o1"), ref)), ("Cdac2", y*b.d.D)):
+                    row[f"{name}_target_v"] = target
+                    row[f"{name}_source_res_v"] = at(caps[name], ev) - target
             for name, x in caps.items():
                 row[f"{name}_step_v"] = at(x, ref) - at(x, before)
                 row[f"{name}_res_v"] = at(x, ev) - at(x, ref)
@@ -78,6 +86,15 @@ def summary(rows):
         # DR-0001 specifies acquisition relative to a full step on the capacitor.
         full = max(abs(r[f"{name}_step_v"]) for r in rows)
         out[f"acquisition_{name}"] = worst(rows, f"{name}_step_v", f"{name}_res_v", full_step=full)
+        sampled = [r for r in rows if r["phase"] == 1]
+        if not all(f"{name}_target_v" in r for r in sampled):
+            continue  # archived phases predate the targets; the bound stays incomplete
+        targets = [r[f"{name}_target_v"] for r in sampled]
+        span = max(targets) - min(targets)
+        if not span > 0:
+            raise ValueError(f"{name}: driven source never stepped")
+        out[f"source_acquisition_{name}"] = worst(
+            sampled, f"{name}_target_v", f"{name}_source_res_v", full_step=span)
     for s in (1, 2):
         tests = [dict(r, step_v=r[f"int{s}_ideal_v"], res_v=r[f"int{s}_res_v"],
                       gainerr_v=r[f"int{s}_gainerr_v"]) for r in rows if r["phase"] == 2]

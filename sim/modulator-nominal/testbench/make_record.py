@@ -77,8 +77,10 @@ def settling_bounds(forced, sweeps, stops, clocks):
     nominal_sweeps = {n: r for n, r in sweeps.items() if clocks.get(n) == d.FCLK}
     uncovered = uncovered_transfers(nominal_sweeps, nominal_stops)
     caps = ("Cin", "Cdac1", "Cs2", "Cdac2")
-    acquisition = [forced[f"acquisition_{c}"] for c in caps] if forced_is_nominal else []
-    rows = [ppm_bound("Acquisition residual, 110 ns", 10, acquisition, forced_is_nominal)]
+    keys = [f"{kind}_{c}" for kind in ("acquisition", "source_acquisition") for c in caps]
+    acquisition = [forced[k] for k in keys if k in forced] if forced_is_nominal else []
+    rows = [ppm_bound("Acquisition residual, 110 ns", 10, acquisition,
+                      forced_is_nominal and len(acquisition) == len(keys))]
     directions = {r["y"] for r in nominal_stops if r["dac_reversal"]}
     rows.append(("Nominal-clock DAC reversals", "both polarities",
                  ", ".join(f"{v:+d}" for v in sorted(directions)) or "unmeasured",
@@ -111,8 +113,8 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops, *, replay
     rows = []
     gap = min(clock["min_gap_p1_to_p2_ns"], clock["min_gap_p2_to_p1_ns"])
     rows.append(("Positive non-overlap at the switch gates", "> 0, no overlap",
-                 f"shortest gap {gap:.2f} ns", ok(gap > 0 and not clock["overlap_samples"]
-                                                  and not clock.get("dac_selector_overlap_samples", 0))))
+                 f"shortest gap {gap:.2f} ns", ok(gap > 0 and not clock["overlap_ns"]
+                                                  and not clock["dac_selector_overlap_ns"])))
     rows.extend(settling_bounds(settle, sweeps, stops, clocks))
     missing = prov.get("unmeasured_benches", [])
     for s in (1, 2):
@@ -136,6 +138,14 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops, *, replay
                          f"peak <= {rng:.4f} V, residual <= {bound:.2f} uV",
                          f"{peak:.4f} V, {resid:.2f} uV", ok(rng > 0 and peak <= rng and resid <= bound)))
     if sweeps:
+        scores = [(r[f"acq_{c}_ppm"], n, c) for n, r in sweeps.items()
+                  for c in d.PLATES if f"acq_{c}_ppm" in r]
+        if len(scores) == len(sweeps) * len(d.PLATES):
+            worst_ppm, name, cap = max(scores)
+            result = (f"{worst_ppm:.2f} ppm ({name}, {cap})", ok(worst_ppm <= 10))
+        else:
+            result = ("unmeasured", "incomplete")
+        rows.append(("Sweep acquisition against the driven sources", "<= 10 ppm of a full step", *result))
         cm = max(max(abs(top(f"cm{s}_max_v") - 0.6), abs(low(f"cm{s}_min_v") - 0.6))
                  for s in (1, 2))
         rows.append(("Sampled common mode", "0.600 V +/- 50 mV", f"{cm*1e3:.1f} mV error",

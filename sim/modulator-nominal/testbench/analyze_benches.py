@@ -23,6 +23,34 @@ def intervals(t, on):
     return list(zip(starts, stops))
 
 
+def conduction(t, drive):
+    """(start, stop) of every interval where the gate drive exceeds VTH.
+
+    Ends are interpolated, so a crossing between saved samples is not lost.
+    """
+    x = drive - VTH
+    on = x > 0
+    i = np.flatnonzero(on[1:] != on[:-1])
+    ts = t[i] - x[i] * (t[i+1] - t[i]) / (x[i+1] - x[i])
+    edges = np.r_[t[:1][on[:1]], ts, t[-1:][on[-1:]]]
+    return list(zip(edges[::2], edges[1::2]))
+
+
+def union(intervals_):
+    out = []
+    for start, stop in sorted(intervals_):
+        if out and start <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], stop))
+        else:
+            out.append((start, stop))
+    return out
+
+
+def shared(a, b):
+    """Total time two sets of disjoint intervals are both active."""
+    return float(sum(max(0., min(e, f) - max(s, r)) for s, e in a for r, f in b))
+
+
 def clock(path):
     a = np.loadtxt(path)
     t = a[:, 0]
@@ -36,10 +64,9 @@ def clock(path):
     v = {n: x[keep] for n, x in v.items()}
 
     def conducting(names):
-        on = np.zeros(t.size, bool)
-        for n, inv in names:
-            on |= (v[n] < d.VDD - VTH) if inv else (v[n] > VTH)
-        return on
+        """When any of these gates conducts; ``inv`` marks a PMOS gate."""
+        return union(i for n, inv in names
+                     for i in conduction(t, d.VDD - v[n] if inv else v[n]))
 
     phase1 = ["p1e", "p1eb", "p1", "p1b"]
     if "hi1" in v:
@@ -48,10 +75,9 @@ def clock(path):
     ph2 = conducting([(n, n.endswith("b")) for n in
                       ("p2e", "p2eb", "p2", "p2b", "hi", "hib", "lo", "lob")])
     gap12, gap21 = [], []
-    i2 = intervals(t, ph2)
-    for start, stop in intervals(t, ph1):
-        after = [s for s, _ in i2 if s >= stop]
-        before = [e for _, e in i2 if e <= start]
+    for start, stop in ph1:
+        after = [s for s, _ in ph2 if s >= stop]
+        before = [e for _, e in ph2 if e <= start]
         if after:
             gap12.append(after[0] - stop)
         if before:
@@ -61,15 +87,15 @@ def clock(path):
     fall = lambda n: np.array([e for _, e in intervals(t, v[n] > 0.6) if e < t[-1]])
     early = {p: float(np.mean(fall(f"p{p}") - fall(f"p{p}e")[:len(fall(f"p{p}"))]))
              for p in (1, 2)}
-    dac_overlap = 0
+    dac_overlap = 0.
     for suffix in ("", "1"):
         if f"hi{suffix}" not in v:
             continue
         hi = conducting([(f"hi{suffix}", False), (f"hib{suffix}", True)])
         lo = conducting([(f"lo{suffix}", False), (f"lob{suffix}", True)])
-        dac_overlap += int(np.count_nonzero(hi & lo))
-    return {"overlap_samples": int(np.sum(ph1 & ph2)),
-            "dac_selector_overlap_samples": dac_overlap,
+        dac_overlap += shared(hi, lo)
+    return {"overlap_ns": shared(ph1, ph2) * 1e9,
+            "dac_selector_overlap_ns": dac_overlap * 1e9,
             "min_gap_p1_to_p2_ns": float(min(gap12, default=0.) * 1e9),
             "min_gap_p2_to_p1_ns": float(min(gap21, default=0.) * 1e9),
             "p1_high_ns": float(np.mean(widths("p1")) * 1e9),

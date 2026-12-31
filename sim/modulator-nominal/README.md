@@ -27,6 +27,22 @@ at 110 and 400 ns after the measured `p2e` rising midpoint. Both the dynamic
 and finite-gain errors are divided by that transfer's demanded step. The
 acquisition check uses the full step on the respective sampling capacitor.
 
+Acquisition has two scores. The tail compares each capacitor at 110 and 400 ns.
+The source score compares the phase-one capacitor at 110 ns with the commanded
+input, the selected reference, or the loaded stage-one output, so a missing or
+attenuated charge cannot set its own reference. Sweeps apply the same source
+comparison to the held charges; a sine input may take any value the source has
+between the source clock's fall and the held read.
+The 10 ppm bound applies to the sweep score too, and it is not yet met:
+48-clock exploratory prefixes of `dc_p65` and `sin8k_65` (4.096 MHz, sweep
+tolerance `reltol=1e-3`) read up to 38 ppm on the input and reference
+capacitors and 122 ppm on the stage-two sampling capacitor. A tight-tolerance
+rerun did not finish, so solver error and circuit residual are not separated.
+
+The clock bench interpolates each gate's threshold crossings. It merges the
+NMOS and PMOS conduction intervals of each switch and reports the time that the
+two phases, or the high and low DAC selectors, conduct together.
+
 Let `e = V(inp) − V(inn)`. In the positive output half the integrating
 capacitor's top plate sees the negative summing node. The integrating
 capacitor and summing-node parasitic therefore contribute
