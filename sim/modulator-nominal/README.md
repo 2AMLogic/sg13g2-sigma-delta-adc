@@ -37,7 +37,9 @@ transistors are still driven on. At +0.65 ns it verifies both are off. For
 a sine the reference spans the commanded input during that opening interval.
 At +4.5 ns it reads all four capacitor voltages and the eight phase controls,
 before the bottom plates disconnect. The [paired baseline prefixes](records/20261231-074730-72306ed.md)
-quantify the original shared-plate error at two tolerances.
+quantify the original shared-plate error at two tolerances. On the revised
+circuit the [1 kHz prefixes and 8 kHz high-slope fixture](records/20261231-082705-93efdee.md)
+identify input acquisition excesses and record the default-grid transient failures.
 
 The clock bench interpolates each gate's threshold crossings. It merges the
 NMOS and PMOS conduction intervals of each switch and reports the time that the
