@@ -11,11 +11,14 @@ not evidence about the current circuit. A record whose netlist differs is refuse
 
 import hashlib
 import json
+import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 HERE = Path(__file__).resolve().parent
-BUILD = HERE / "build" / "replay"
 CORNERS = HERE.parent / "sim" / "modulator-nominal" / "corners"
 NETLIST = HERE.parent / "design" / "sd2_modulator.spice"
 BITS = ("bits_dc_p50.txt", "bits_dc_m50.txt")
@@ -76,21 +79,35 @@ def main(argv) -> int:
     if not current:
         print(f"::warning::SUPERSEDED BITS: {record.name} predates the current netlist. "
               "This checks the decimator only; the current circuit has no replay evidence.")
-    env = {"REPLAY_DIR": str(record)}
-    if len(argv) > 1:
-        env["REPLAY_REPORT"] = str(Path(argv[1]).resolve())
-    from cocotb_tools.runner import get_results, get_runner
+    from cocotb_tools.runner import get_runner
 
-    runner = get_runner("icarus")
-    runner.build(sources=[HERE.parent / "rtl" / "sinc3_decimator.v"],
-                 hdl_toplevel="sinc3_decimator", build_dir=BUILD, always=True)
-    results = runner.test(
-        hdl_toplevel="sinc3_decimator", test_module="test_circuit_replay",
-        test_dir=HERE / "decimator", build_dir=BUILD,
-        results_xml=str(BUILD / "results.xml"), extra_env=env)
-    total, failed = get_results(results)
-    print(f"{total - failed}/{total} replay tests passed ({record.name}{'' if current else ', superseded netlist'})")
-    return 0 if total and not failed else 1
+    with tempfile.TemporaryDirectory(prefix="circuit-replay-") as scratch:
+        build = Path(scratch)
+        report = build / "replay.json"
+        # cocotb's runner gives inherited variables precedence over extra_env.
+        os.environ.update(REPLAY_DIR=str(record), REPLAY_REPORT=str(report))
+        runner = get_runner("icarus")
+        runner.build(sources=[HERE.parent / "rtl" / "sinc3_decimator.v"],
+                     hdl_toplevel="sinc3_decimator", build_dir=build)
+        results = runner.test(
+            hdl_toplevel="sinc3_decimator", test_module="test_circuit_replay",
+            test_dir=HERE / "decimator", build_dir=build,
+            results_xml=str(build / "results.xml"))
+        try:
+            cases = list(ElementTree.parse(results).iter("testcase"))
+        except (OSError, ElementTree.ParseError) as exc:
+            print(f"replay: unreadable cocotb results: {exc}", file=sys.stderr)
+            return 1
+        if (len(cases) != 1 or cases[0].get("classname") != "test_circuit_replay"
+                or cases[0].get("name") != "circuit_bits_match_reference"
+                or any(cases[0].find(tag) is not None for tag in ("skipped", "failure", "error"))
+                or not report.is_file()):
+            print("replay: circuit_bits_match_reference did not execute and pass", file=sys.stderr)
+            return 1
+        if len(argv) > 1:
+            shutil.copyfile(report, Path(argv[1]).resolve())
+    print(f"1/1 replay tests passed ({record.name}{'' if current else ', superseded netlist'})")
+    return 0
 
 
 if __name__ == "__main__":

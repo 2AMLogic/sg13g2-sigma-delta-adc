@@ -27,14 +27,17 @@ async def circuit_bits_match_reference(dut):
     for case, sign in (("dc_p50", 1), ("dc_m50", -1)):
         bits = np.loadtxt(record / f"bits_{case}.txt", dtype=np.int64)
         await reset(dut)
-        # stream() asserts dout_valid on exactly every 128th accepted bit
+        # stream() checks dout_valid on exactly every 128th accepted bit.
         got = await stream(dut, bits)
         compare(got, model.reference_codes(bits))
-        assert got.size == bits.size // model.RATIO and got.size > SETTLED + 1
+        if got.size != bits.size // model.RATIO or got.size <= SETTLED + 1:
+            raise AssertionError(f"{case}: invalid word count for {bits.size} bits: {got.size}")
         settled = got[SETTLED:]
         expected = sign * 16384
-        assert (np.sign(settled) == sign).all(), (case, settled)
-        assert (np.abs(settled - expected) < 500).all(), (case, settled)
+        if not (np.sign(settled) == sign).all():
+            raise AssertionError(f"{case}: wrong settled polarity for {expected:+d}: {settled}")
+        if not (np.abs(settled - expected) < 500).all():
+            raise AssertionError(f"{case}: settled codes differ from {expected:+d}: {settled}")
         report[case] = {"bits": int(bits.size), "words": got.tolist(),
                         "settled_mean": float(settled.mean()),
                         "nominal_code": expected}

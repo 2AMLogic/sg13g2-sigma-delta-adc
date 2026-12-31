@@ -73,6 +73,10 @@ def settle_deck():
 
 def clock_deck():
     """Full modulator at 4.096 MHz: switch-gate waveforms for non-overlap."""
+    # Solve the initial operating point at common mode, then apply the
+    # differential input while the integrators are still in reset.
+    vp = pwl([0.65], [0], startup=(0.6, 20e-9))
+    vn = pwl([0.55], [0], startup=(0.6, 20e-9))
     nodes = [f"v(x.{k})" for k in ("p1e", "p1eb", "p1", "p1b", "p2e", "p2eb", "p2", "p2b")]
     nodes += ["v(x.xl.hi)", "v(x.xl.hib)", "v(x.xl.lo)", "v(x.xl.lob)", "v(clk)", "i(vdd)"]
     nodes += [f"v(x.xl.{gate})" for gate in ("hi1", "hib1", "lo1", "lob1")]
@@ -80,7 +84,7 @@ def clock_deck():
     body += d.complete_transient(24 * d.T)
     body += ["set wr_singlescale", "option numdgt=8", f"wrdata clock.txt {' '.join(nodes)}"]
     return (d.header("clock bench: full modulator at 4.096 MHz")
-            + d.sources("0.65", "0.55")
+            + d.sources(vp, vn)
             + f"Vclk clk 0 pulse(0 1.2 {d.T0:g} 0.2n 0.2n {d.T / 2 - 0.2e-9:.9e} {d.T:.12e})\n"
             + f"Vrst rst 0 pwl(0 1.2 {d.RST_END:g} 1.2 {d.RST_END + 1e-9:.9e} 0)\n"
             + "X vinp vinn vrefp vrefn vcm clk rst dout doutb vdd 0 sd2_modulator\n"

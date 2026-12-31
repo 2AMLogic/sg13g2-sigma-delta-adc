@@ -102,7 +102,7 @@ def settling_bounds(forced, sweeps, stops, clocks):
     return rows
 
 
-def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
+def render(prov, settle, clock, static, sweeps, replay, ranges, stops, *, replay_exit=0):
     """The human-readable record with pass/fail against the nominal bounds."""
     top = lambda key: max(r[key] for r in sweeps.values())
     low = lambda key: min(r[key] for r in sweeps.values())
@@ -140,9 +140,14 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
                  for s in (1, 2))
         rows.append(("Sampled common mode", "0.600 V +/- 50 mV", f"{cm*1e3:.1f} mV error",
                      ok(cm <= loaded.CM_LIMIT)))
-        words = ", ".join(f"{k} {v['settled_mean']:+.0f}" for k, v in replay.items())
+        if replay_exit:
+            log = f"../corners/{prov['record']}/replay.log"
+            replay_result = f"exit status {replay_exit}, [Icarus transcript]({log})"
+        else:
+            words = ", ".join(f"{k} {v['settled_mean']:+.0f}" for k, v in replay.items())
+            replay_result = f"settled mean {words}"
         rows.append(("RTL replay, FIR reference, valid timing and polarity", "exact match",
-                     f"settled mean {words}", "pass"))
+                     replay_result, ok(replay_exit == 0)))
     else:
         rows.append(("Continuous stimulus sweeps and RTL replay", "full nominal record",
                      "outside this bench-only run", "unmeasured"))
@@ -238,16 +243,20 @@ def write_bitstream(path, bits):
 
 
 def write_provenance_and_replay(out, prov, bit_hashes):
-    """Publish the verified simulation identity before replaying a full record's bits."""
+    """Stage the verified identity and keep the replay transcript even on failure."""
     (out/"provenance.json").write_text(json.dumps(prov, indent=1, allow_nan=False) + "\n")
     if prov["scope"] == "benches only":
-        return {}
+        return {}, 0
     manifest = {"record": prov["record"], "netlist_sha256": prov["netlist_sha256"],
                 "bitstream_sha256": bit_hashes}
     (out/"bitstreams.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    subprocess.run([sys.executable, str(d.ROOT/"verification/replay_circuit.py"),
-                    str(out), str(out/"replay.json")], check=True)
-    return json.loads((out/"replay.json").read_text())
+    report = out/"replay.json"
+    with (out/"replay.log").open("wb") as log:
+        result = subprocess.run([sys.executable, str(d.ROOT/"verification/replay_circuit.py"),
+                                 str(out), str(report)], stdout=log, stderr=subprocess.STDOUT)
+    if result.returncode:
+        return {}, result.returncode
+    return json.loads(report.read_text()), 0
 
 
 def main(bench, sweep=None):
@@ -293,11 +302,12 @@ def main(bench, sweep=None):
         if sweep and (sweep/"short.report.json").exists():
             for fname in ("short.report.json", "short.request.json"):
                 shutil.copyfile(sweep/fname, out/fname)
-        replay = write_provenance_and_replay(out, prov, bit_hashes)
+        replay, replay_exit = write_provenance_and_replay(out, prov, bit_hashes)
         for file, data in (("settle", dict(summary=settle, phases=rows, stops=stops)),
                            ("benches", dict(clock=clock, static=static, range_walk=ranges)), ("sweeps", sweeps)):
             (out/f"{file}.json").write_text(json.dumps(data, indent=1, allow_nan=False) + "\n")
-        report, failed = render(prov, settle, clock, static, sweeps, replay, ranges, stops)
+        report, failed = render(prov, settle, clock, static, sweeps, replay, ranges, stops,
+                                replay_exit=replay_exit)
         out.rename(EXP/"corners"/rid)
         (EXP/"records"/f"{rid}.md").write_text(report)
     print(rid, "failed or incomplete:", failed)

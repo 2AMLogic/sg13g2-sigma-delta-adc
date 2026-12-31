@@ -1,8 +1,11 @@
 """Regression tests for the nominal evidence gates. No PDK installation required."""
 
+import gzip
 import json
+import os
 import shutil
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -18,6 +21,7 @@ import decks
 import evidence
 import loaded
 import make_record
+import run_local
 sys.path.insert(0, str(decks.ROOT/"verification"))
 import replay_circuit
 from run_local import sha, validate_log
@@ -199,19 +203,38 @@ class NominalEvidence(unittest.TestCase):
             for f in ("clock.txt", "stdout.bin"):
                 (unit/f).write_text("clock evidence")
             digest = sha(net)
-            receipt = dict(input_sha256={net.name: digest, deck.name: sha(deck)},
+            receipt = dict(engine_version="ngspice-47 : Circuit level simulation program",
+                           input_sha256={net.name: digest, deck.name: sha(deck)},
                            output_sha256={f: sha(unit/f) for f in ("clock.txt", "stdout.bin")})
-            evidence.verify_unit(unit, digest, receipt)
+            batch = dict(receipt, id="clock", status="pass", exit_code=0, engine_version="47",
+                         deck_sha256=sha(deck), include_sha256={net.name: digest})
+            for is_batch, valid, old in ((False, receipt, "ngspice-42"), (True, batch, "42")):
+                evidence.verify_unit(unit, digest, valid, ngspice_min=46, batch=is_batch)
+                for version in (old, "unknown", None):
+                    with self.subTest(batch=is_batch, version=version):
+                        with self.assertRaisesRegex(ValueError, "clock: expected ngspice >= 46"):
+                            evidence.verify_unit(unit, digest, dict(valid, engine_version=version),
+                                                 ngspice_min=46, batch=is_batch)
             net.write_text("changed since simulation")
             with self.assertRaisesRegex(ValueError, "run-time digest"):
-                evidence.verify_unit(unit, digest, receipt)
-            batch = dict(receipt, id="clock", status="pass", exit_code=0,
-                         deck_sha256=sha(deck), include_sha256={net.name: digest})
+                evidence.verify_unit(unit, digest, receipt, ngspice_min=46)
             with self.assertRaisesRegex(ValueError, "different simulated netlist"):
-                evidence.verify_unit(unit, sha(net), batch, batch=True)
+                evidence.verify_unit(unit, sha(net), batch, ngspice_min=46, batch=True)
             (unit/"clock.txt").write_text("stale output")
             with self.assertRaisesRegex(ValueError, "run-time digest"):
-                evidence.verify_unit(unit, digest, batch, batch=True)
+                evidence.verify_unit(unit, digest, batch, ngspice_min=46, batch=True)
+
+    def test_unknown_or_old_simulator_is_refused_before_start(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for banner in ("** ngspice-42 : Circuit level simulation program\n", "unknown\n"):
+                with (self.subTest(banner=banner),
+                      patch.object(run_local.subprocess, "check_output", return_value=banner),
+                      patch.object(run_local.subprocess, "run") as simulate):
+                    with self.assertRaisesRegex(ValueError, "expected ngspice >= 46"):
+                        run_local.run(root/"staged", root/"output", "clock")
+                    simulate.assert_not_called()
+                    self.assertFalse((root/"output").exists())
 
     def test_smaller_sweep_transfer_needs_its_own_stopped_measurement(self):
         row = dict(clock=82, step_v=-92.51e-6, y=1, previous_y=1)
@@ -281,6 +304,15 @@ class NominalEvidence(unittest.TestCase):
             np.savetxt(path, np.c_[data, added])
             score = analyze_benches.clock(path)
             self.assertGreater(score["overlap_samples"], 0)
+
+    def test_clock_drives_common_mode_at_the_operating_point(self):
+        clock = benches.clock_deck().splitlines()
+        for source, level in (("Vip ip0 0 ", 0.65), ("Vin in0 0 ", 0.55)):
+            stimulus = next(line.removeprefix(source) for line in clock if line.startswith(source))
+            self.assertTrue(stimulus.startswith("pwl("))
+            t0, v0, start, v_start, end, v_end = map(float, stimulus[4:-1].split())
+            self.assertEqual((t0, v0, v_start, v_end), (0.0, 0.6, 0.6, level))
+            self.assertTrue(0 < start < end < decks.RST_END)
 
     def test_current_is_time_weighted_on_the_reviewed_trace(self):
         path = next((decks.ROOT/"sim/modulator-nominal/corners").glob("20261230-222418-*/clock.txt.gz"))
@@ -362,16 +394,76 @@ class NominalEvidence(unittest.TestCase):
                 self.assertEqual((out/name).read_text(), f"{bit}\n"*3)
             prov = dict(record="test", scope="full", netlist_sha256=sha(netlist))
 
-            def check_inputs(command, *, check):
-                self.assertTrue(check)
+            def check_inputs(command, *, stdout, stderr):
                 self.assertEqual(command[2:], [str(out), str(out/"replay.json")])
                 self.assertEqual(replay_circuit.select(netlist=netlist, record=out), (out, True))
                 (out/"replay.json").write_text('{"tested": true}')
+                return subprocess.CompletedProcess(command, 0)
             with patch.object(make_record.subprocess, "run", side_effect=check_inputs):
-                self.assertEqual(make_record.write_provenance_and_replay(out, prov, hashes), {"tested": True})
+                self.assertEqual(make_record.write_provenance_and_replay(out, prov, hashes),
+                                 ({"tested": True}, 0))
                 (out/replay_circuit.BITS[0]).write_text("1\n")
                 with self.assertRaisesRegex(SystemExit, "differs from its recorded digest"):
                     make_record.write_provenance_and_replay(out, prov, hashes)
+
+    def test_replay_cli_rejects_a_filtered_test(self):
+        command = [sys.executable, str(replay_circuit.HERE/"replay_circuit.py"), "--allow-superseded"]
+        env = dict(os.environ, PYTHONOPTIMIZE="1", COCOTB_TEST_FILTER="circuit_bits_match_reference")
+        with TemporaryDirectory() as tmp:
+            record = next(replay_circuit.CORNERS.glob("20261230-222418-*"))
+            report = Path(tmp)/"passed.json"
+            result = subprocess.run([*command, str(record), str(report)], env=env, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(set(json.loads(report.read_text())), {"dc_p50", "dc_m50"})
+            skipped = Path(tmp)/"skipped.json"
+            result = subprocess.run([*command, str(record), str(skipped)], text=True,
+                                    env=dict(env, COCOTB_TEST_FILTER="unrelated_test"),
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("did not execute and pass", result.stdout)
+            self.assertNotIn("1/1 replay tests passed", result.stdout)
+            self.assertFalse(skipped.exists())
+
+    def test_recorder_publishes_analog_results_when_optimized_replay_fails(self):
+        # Stub the analog inputs, then publish a full record using real Icarus.
+        historical = next(replay_circuit.CORNERS.glob("20261230-222418-*"))
+        recorded = json.loads((historical/"benches.json").read_text())
+        sweeps = json.loads((historical/"sweeps.json").read_text())
+        ranges = [dict(case=name, stage=s, step_v=0.1, end_v=sign*0.5, transfer_v=1e-6, cm_v=0.6)
+                  for name, sign in loaded.RANGES.items() for s in (1, 2)]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/"corners").mkdir()
+            (root/"records").mkdir()
+            names = (*evidence.BENCH_DECKS, *loaded.RANGES, "dc_p50", "dc_m50")
+            units = {n: root/"input"/n for n in names}
+            for name, unit in units.items():
+                unit.mkdir(parents=True)
+                outputs = ("samples", "held", "extrema") if name in decks.CASES else (name,)
+                for file in (f"{name}.spice", "stdout.bin", *(f"{f}.txt" for f in outputs)):
+                    (unit/file).write_text(f"fixture {name} {file}\n")
+            run_info = dict(netlist_sha256=sha(decks.NETLIST), unmeasured_benches=[])
+            with (patch.object(make_record, "EXP", root),
+                  patch.object(evidence, "verify_runs", return_value=(units, decks.NETLIST, run_info)),
+                  patch.object(analyze_settle, "analyze", return_value=[]),
+                  patch.object(analyze_settle, "summary", return_value={}),
+                  patch.object(make_record, "settling_bounds", return_value=[]),
+                  patch.object(analyze_benches, "clock", return_value=recorded["clock"]),
+                  patch.object(analyze_benches, "static", return_value=recorded["static"]),
+                  patch.object(loaded, "trace", side_effect=lambda n, _: [r for r in ranges if r["case"] == n]),
+                  patch.object(analyze_sweeps, "case", side_effect=lambda p: (sweeps[p.name], [0]*1100)),
+                  patch.dict(os.environ, PYTHONOPTIMIZE="1", COCOTB_TEST_FILTER="circuit_bits_match_reference")):
+                self.assertTrue(make_record.main(root/"bench", root/"sweep"))
+            archive, = (root/"corners").iterdir()
+            report, = (root/"records").iterdir()
+            self.assertIn("| RTL replay, FIR reference, valid timing and polarity | exact match | "
+                          f"exit status 1, [Icarus transcript](../corners/{archive.name}/replay.log) | **FAIL** |",
+                          report.read_text())
+            self.assertIn("dc_p50: wrong settled polarity", (archive/"replay.log").read_text())
+            self.assertFalse((archive/"replay.json").exists())
+            self.assertEqual(json.loads((archive/"benches.json").read_text())["clock"], recorded["clock"])
+            self.assertEqual(gzip.decompress((archive/"clock.txt.gz").read_bytes()), b"fixture clock clock.txt\n")
 
 
 if __name__ == "__main__":

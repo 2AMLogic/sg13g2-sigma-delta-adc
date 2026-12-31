@@ -7,7 +7,8 @@ import re
 import benches
 import decks as d
 import loaded
-from run_local import sha
+from run_local import require_ngspice, sha
+from harness.toolchain import load_pins
 
 BENCH_DECKS = {"settle": benches.settle_deck, "clock": benches.clock_deck,
                "static": benches.static_deck, "static2": lambda: benches.static_deck(2)}
@@ -36,8 +37,12 @@ def verify_hash(path, expected):
         raise ValueError(f"{path}: does not match run-time digest")
 
 
-def verify_unit(unit, netlist, receipt, *, batch=False):
+def verify_unit(unit, netlist, receipt, *, ngspice_min, batch=False):
     name = unit.name
+    try:
+        require_ngspice(receipt.get("engine_version"), ngspice_min, batch=batch)
+    except ValueError as exc:
+        raise ValueError(f"{name}: {exc}") from exc
     deck = unit / f"{name}.spice"
     expected_hash = hashlib.sha256(expected_deck(name).encode()).hexdigest()
     verify_hash(deck, expected_hash)
@@ -59,6 +64,7 @@ def verify_unit(unit, netlist, receipt, *, batch=False):
 
 
 def verify_runs(bench, sweep=None):
+    pins = load_pins()
     additional_stops = sorted(
         p.name for p in bench.glob("stop_*")
         if p.name not in loaded.STOPS and (p/"run.json").is_file())
@@ -97,17 +103,18 @@ def verify_runs(bench, sweep=None):
             job = remote["job_id"]
     bench_clocks = {}
     for name, unit in units.items():
-        if name in batch_units:
+        batch = name in batch_units
+        if batch:
             receipt = batch_units[name]
         else:
             receipt = json.loads((unit/"run.json").read_text())
             if receipt["pdk_variant"] != "ihp-sg13g2":
                 raise ValueError(f"{name}: unexpected local PDK")
             versions.add(receipt["pdk_version"])
-        verify_unit(unit, netlist, receipt, batch=name in batch_units)
+        verify_unit(unit, netlist, receipt, ngspice_min=pins["ngspice_min_major"], batch=batch)
         bench_clocks[name] = clock_hz(unit/f"{name}.spice")
         engines.add(receipt["engine_version"])
-    pin = json.loads((d.ROOT/"sim/toolchain.json").read_text())["pdk_version"]
+    pin = pins["pdk_version"]
     if versions != {pin}:
         raise ValueError(f"Inconsistent or unpinned simulator PDK revisions: {versions}")
     return units, reference, {"netlist_sha256": netlist, "pdk_variant": "ihp-sg13g2",
