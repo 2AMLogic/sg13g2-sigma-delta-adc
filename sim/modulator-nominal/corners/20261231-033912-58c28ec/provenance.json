@@ -1,0 +1,25 @@
+{
+ "record": "20261231-033912-58c28ec",
+ "utc": "2026-12-31T03:39:12+00:00",
+ "analysis_commit": "58c28ec09e77dd9f06f580c710f29af04694f76e",
+ "netlist_generator_sha256": "9d2c15e9e73d515cbde199bd1a0d692ad81da2480e564ea98edcfba6922c2f27",
+ "netlist_sha256": "4744b86131d88d57daaa730b280873b26e2a923da953cb27a8ae9f12a899d5c2",
+ "pdk_variant": "ihp-sg13g2",
+ "pdk_version": "0.3.0",
+ "simulators": [
+  "ngspice-47 : Circuit level simulation program"
+ ],
+ "batch_job": null,
+ "rtl_sha256": null,
+ "scope": "benches only",
+ "tuple": {
+  "mos": "mos_tt",
+  "mim": "cap_typ",
+  "res": "res_typ",
+  "temp_c": 27,
+  "vdda_v": 1.2,
+  "vddd_v": 1.2,
+  "fclk_hz": 1000000.0
+ },
+ "note": "Added after the run from settle.run.json, the archived deck and git. No RTL was simulated."
+}

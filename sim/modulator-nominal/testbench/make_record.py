@@ -71,8 +71,10 @@ def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
     rows.append(("Positive non-overlap at the switch gates", "> 0, no overlap",
                  f"shortest gap {gap:.2f} ns", ok(gap > 0 and not clock["overlap_samples"]
                                                   and not clock.get("dac_selector_overlap_samples", 0))))
-    rows.append(("Acquisition residual, 110 ns", "<= 10 ppm",
-                 f"{acq['ppm']:.2f} ppm", ok(acq["ppm"] <= 10)))
+    # Only the slow-clock forced bench measures acquisition, so it can fail the
+    # bound but cannot demonstrate it at the nominal clock.
+    rows.append(("Acquisition residual, 110 ns (forced bench, slow clock)", "<= 10 ppm",
+                 f"{acq['ppm']:.2f} ppm", "incomplete" if acq["ppm"] <= 10 else ok(False)))
     missing = prov.get("unmeasured_benches", [])
     missing_stops = set(missing).intersection(loaded.STOPS)
     uncovered = uncovered_transfers(sweeps, stops)

@@ -12,7 +12,7 @@ It oversamples a differential analog input with a second-order switched-capacito
 
 ```
 Area (measured, post-layout): not yet measured
-Design stage: schematic-sim
+Design stage: spec
 ```
 
 <!-- The two fields above are correct as they stand for a repo where nothing is
@@ -31,13 +31,13 @@ Design stage: schematic-sim
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Schematic simulation, nominal tuple only.** The transistor-level modulator
+**Schematic simulation is in progress (issue #3), at the nominal tuple only.** The transistor-level modulator
 has recorded closed-loop TT, 27 °C, 1.20 V captures and a circuit-bit replay
 through the decimator RTL. The original schematic failed the small-step
 settling and loaded-range checks. The revised schematic adds stage-two gain
 boosters, phase-one DAC acquisition and complementary reset common-mode
 servos. Full nominal
-acceptance of this revision remains pending. See the [measurements and replay
+acceptance of this revision remains pending, so the design stage stays `spec`. The replayed bits come from an earlier netlist. See the [measurements and replay
 instructions](sim/modulator-nominal/README.md). PVT and rail sequencing (#9),
 noise and mismatch (#10), and SNDR, dynamic range and power (#11) remain open.
 

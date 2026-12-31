@@ -6,7 +6,8 @@ predates the small-step, held-charge and loaded-range checks below. Its analog
 pass table is superseded by the [corrected measurements](records/20261231-001853-711e54b.md).
 Subsequent [tight settling and startup diagnostics](records/20261231-022429-6e84a92.md)
 led to the [current complementary-reset schematic](records/20261231-023109-6b72203.md).
-The current exploratory range and reversal results need tighter confirmation and the complete sweep campaign. The first record's two circuit bitstreams remain available for RTL replay.
+The current exploratory range and reversal results need tighter confirmation and the complete sweep campaign. The first record's two circuit bitstreams remain available for RTL replay, but predate the current netlist.
+The [1 MHz forced-settling bench](records/20261231-033912-58c28ec.md) is a slow-clock diagnostic and does not demonstrate the bounds at 4.096 MHz.
 
 | Bench | Measurement |
 |---|---|
@@ -95,8 +96,10 @@ a nonzero exit status.
 
 The recorder verifies the staged schematic, deck, output digests and PDK
 revision against local run receipts or the batch worker report before publishing
-under `records/` and `corners/`. Replay the most recent full record's circuit
-bits with `python verification/replay_circuit.py`.
+under `records/` and `corners/`. `python verification/replay_circuit.py` replays
+the circuit bits of the newest record simulated from the current netlist, and
+fails when there are none. No such bits exist yet; `--allow-superseded` (used by
+CI) replays the older bits as a decimator-only regression.
 
 The local runner rejects explicit simulation errors, zero data rows, missing
 output files and truncated transients. The stopped transfer and sweep analysis

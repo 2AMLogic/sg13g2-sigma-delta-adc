@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -15,6 +16,8 @@ import decks
 import evidence
 import loaded
 import make_record
+sys.path.insert(0, str(decks.ROOT/"verification"))
+import replay_circuit
 from run_local import sha, validate_log
 
 
@@ -62,11 +65,13 @@ class NominalEvidence(unittest.TestCase):
         args = (data("provenance.json"), settle, benches["clock"], benches["static"],
                 sweeps, data("replay.json"), ranges, stops)
         _, failed = make_record.render(*args)
-        self.assertFalse(failed)
+        # A slow-clock acquisition result never counts as a pass.
+        self.assertEqual(len(failed), 1)
+        self.assertIn("Acquisition residual", failed[0])
         sweeps["dc_p65"]["int1_resid_max_uv"] = 100_000
         _, failed = make_record.render(*args)
-        self.assertEqual(len(failed), 1)
-        self.assertIn("Stage 1 loaded charge transfer", failed[0])
+        self.assertEqual(len(failed), 2)
+        self.assertIn("Stage 1 loaded charge transfer", failed[1])
 
     def test_1khz_requires_a_contiguous_period_after_reset(self):
         cases = [c for c in decks.CASES.values() if c[2] == 1000]
@@ -204,6 +209,34 @@ class NominalEvidence(unittest.TestCase):
     def test_current_is_time_weighted_on_the_reviewed_trace(self):
         path = next((decks.ROOT/"sim/modulator-nominal/corners").glob("20261230-222418-*/clock.txt.gz"))
         self.assertAlmostEqual(analyze_benches.clock(path)["vdd_current_ma"], 1.28746, places=4)
+
+    def test_every_corner_directory_has_readable_provenance(self):
+        for record in (decks.ROOT/"sim/modulator-nominal/corners").iterdir():
+            with self.subTest(record=record.name):
+                prov = json.loads((record/"provenance.json").read_text())
+                for key in ("netlist_sha256", "tuple"):  # older records name the rest differently
+                    self.assertIn(key, prov)
+
+    def test_replay_refuses_bits_from_another_netlist(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            netlist = root/"sd2_modulator.spice"
+            netlist.write_text("new")
+            corners = root/"corners"
+            for name, text in (("1-current", "new"), ("2-stale", "old"), ("3-nobits", "new")):
+                (corners/name).mkdir(parents=True)
+                (corners/name/netlist.name).write_text(text)
+                if name != "3-nobits":
+                    for bits in replay_circuit.BITS:
+                        (corners/name/bits).write_text("1\n")
+            self.assertEqual(replay_circuit.select(corners, netlist), (corners/"1-current", True))
+            with self.assertRaisesRegex(SystemExit, "not simulated from the current"):
+                replay_circuit.select(corners, netlist, record=corners/"2-stale")
+            netlist.write_text("newer")
+            with self.assertRaisesRegex(SystemExit, "not simulated from the current"):
+                replay_circuit.select(corners, netlist)
+            self.assertEqual(replay_circuit.select(corners, netlist, allow_superseded=True),
+                             (corners/"2-stale", False))
 
 
 if __name__ == "__main__":
