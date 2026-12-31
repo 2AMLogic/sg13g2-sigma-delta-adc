@@ -294,6 +294,10 @@ class NominalEvidence(unittest.TestCase):
             caps["input2"][-1] += 2e-6
             write_held()
             result, _ = analyze_sweeps.case(unit)
+            worst = result["int2_worst_transfer"]
+            self.assertEqual((worst["clock"], worst["previous_y"], worst["y"]), (count - 1, 1, 1))
+            self.assertAlmostEqual(worst["residual_v"], -1e-6)
+            self.assertAlmostEqual(worst["measured_v"], 0)
             self.assertEqual(result["int2_smallest_all"]["clock"], count - 1)
             self.assertAlmostEqual(result["int2_smallest_all"]["step_v"], 1e-6)
             self.assertEqual(decks.dac_target(1, 1), 0.)

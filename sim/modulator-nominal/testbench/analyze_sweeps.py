@@ -137,7 +137,13 @@ def case(unit, *, count=None):
     out.update(acquisition(unit.name, k, cap, source_x1, y))
     # Expose cancellation steps and both reversal directions in the real
     # trajectory so a stopped-phase campaign can select the limiting clocks.
-    for stage, step in ((1, step1), (2, step2)):
+    for stage, step, residual in ((1, step1, r1), (2, step2, r2)):
+        worst = int(np.argmax(np.abs(residual)))
+        clock = k[worst]
+        out[f"int{stage}_worst_transfer"] = dict(
+            clock=int(clock), previous_y=int(y[clock-1]), y=int(y[clock]),
+            step_v=float(step[worst]), measured_v=float(step[worst] + residual[worst]),
+            residual_v=float(residual[worst]))
         candidates = {"all": np.arange(len(k))}
         for sign in (-1, 1):
             candidates[f"reversal_{sign:+d}"] = np.flatnonzero((y[k] == sign) & (y[k-1] != sign))
