@@ -31,7 +31,7 @@ def gz(src, dst):
     dst.write_bytes(gzip.compress(src.read_bytes(), mtime=0))
 
 
-def render(prov, settle, clock, static, sweeps, replay, ranges):
+def render(prov, settle, clock, static, sweeps, replay, ranges, stops):
     """The human-readable record with pass/fail against the nominal bounds."""
     top = lambda key: max(r[key] for r in sweeps.values())
     low = lambda key: min(r[key] for r in sweeps.values())
@@ -44,14 +44,25 @@ def render(prov, settle, clock, static, sweeps, replay, ranges):
                  f"shortest gap {gap:.2f} ns", ok(gap > 0 and not clock["overlap_samples"])))
     rows.append(("Acquisition residual, 110 ns", "<= 10 ppm",
                  f"{acq['ppm']:.2f} ppm", ok(acq["ppm"] <= 10)))
+    missing = prov.get("unmeasured_benches", [])
+    missing_stops = set(missing).intersection(loaded.STOPS)
+    def component_grade(passed):
+        return "incomplete" if missing_stops and passed else ok(passed)
+    directions = {r["y"] for r in stops if r["dac_reversal"]}
+    rows.append(("Nominal-clock DAC reversals", "both polarities",
+                 ", ".join(f"{v:+d}" for v in sorted(directions)) or "unmeasured",
+                 component_grade(directions == {-1, 1}) if not missing_stops else "incomplete"))
     for s in (1, 2):
         r = settle[f"dynamic_int{s}"]
         rows.append((f"Stage {s} dynamic residual, 10 + 100 ns", "<= 10 ppm",
-                     f"{r['ppm']:.2f} ppm", ok(r["ppm"] <= 10)))
+                     f"{r['ppm']:.2f} ppm", component_grade(r["ppm"] <= 10)))
         r = settle[f"finite_gain_int{s}"]
         rows.append((f"Stage {s} finite-gain error", "<= 50 ppm",
-                     f"{r['ppm']:.1f} ppm", ok(r["ppm"] <= 50)))
+                     f"{r['ppm']:.1f} ppm", component_grade(r["ppm"] <= 50)))
     for s in (1, 2):
+        if set(missing).intersection(loaded.RANGES):
+            rows.append((f"Stage {s} loaded range", "both polarities", "incomplete walks", "unmeasured"))
+            continue
         rng = loaded.loaded_range(ranges, s)
         rows.append((f"Stage {s} loaded range demonstrated on both polarities",
                      f"transfer <= {loaded.TRANSFER_PPM} ppm of each walk step, CM +/- 50 mV",
@@ -96,6 +107,18 @@ def render(prov, settle, clock, static, sweeps, replay, ranges):
             L.append(f"| {key} | {r['step_v']:+.5f} V | {r['error_v'] * 1e6:+.3f} uV | "
                      f"{r['ppm']:.2f} | {r['case']} / {r['clock']} / {r['phase']} | {r['y']:+d} | "
                      f"{'yes' if r['dac_reversal'] else 'no'} |")
+    if stops:
+        L += ["", "### Stopped phase-two transfers", "",
+              "| Case | Stage | Previous / current DAC | Demanded mV | Dynamic ppm | Finite-gain ppm |",
+              "|---|---:|---|---:|---:|---:|"]
+        for r in stops:
+            absolute = abs(r["step_v"])
+            def relative(key):
+                if absolute == 0:
+                    return "zero demand"
+                return f"{abs(r[key])*1e6/absolute:.2f}"
+            L.append(f"| {r['case']} | {r['stage']} | {r['previous_y']:+d} / {r['y']:+d} | "
+                     f"{r['step_v']*1000:+.4f} | {relative('res_v')} | {relative('gainerr_v')} |")
     L += ["", "Phase start is the measured rising edge of p1e or p2e. "
           "The evaluation and reference are 110 ns and 400 ns after that edge. "
           "The OTA component limits use each demanded step. Acquisition uses a full "
@@ -141,8 +164,8 @@ def main(bench, sweep=None):
     head = git("rev-parse", "HEAD")
     rid = f"{now:%Y%m%d-%H%M%S}-{head[:7]}"
     rows = analyze_settle.analyze(units["settle"] / "settle.txt")
-    stops = [r for n in loaded.STOPS for r in loaded.trace(n, units[n]/f"{n}.txt")]
-    ranges = [r for n in loaded.RANGES for r in loaded.trace(n, units[n]/f"{n}.txt")]
+    stops = [r for n in loaded.STOPS if n in units for r in loaded.trace(n, units[n]/f"{n}.txt")]
+    ranges = [r for n in loaded.RANGES if n in units for r in loaded.trace(n, units[n]/f"{n}.txt")]
     settle = analyze_settle.summary(rows, stops)
     clock = analyze_benches.clock(units["clock"]/"clock.txt")
     static = analyze_benches.static(units["static"]/"static.txt")
@@ -180,11 +203,11 @@ def main(bench, sweep=None):
         for file, data in (("provenance", prov), ("settle", dict(summary=settle, phases=rows, stops=stops)),
                            ("benches", dict(clock=clock, static=static, range_walk=ranges)), ("sweeps", sweeps)):
             (out/f"{file}.json").write_text(json.dumps(data, indent=1, allow_nan=False) + "\n")
-        report, failed = render(prov, settle, clock, static, sweeps, replay, ranges)
+        report, failed = render(prov, settle, clock, static, sweeps, replay, ranges, stops)
         out.rename(EXP/"corners"/rid)
         (EXP/"records"/f"{rid}.md").write_text(report)
     print(rid, "failed:", failed)
-    return bool(failed)
+    return bool(failed or run_info["unmeasured_benches"])
 
 
 if __name__ == "__main__":

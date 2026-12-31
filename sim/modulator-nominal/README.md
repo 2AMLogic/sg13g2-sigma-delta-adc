@@ -76,8 +76,9 @@ Each local unit runs in a fresh directory. Independent units may run in
 parallel. The same local runner can populate `out-short` with the nine DC
 and 8 kHz decks. For a bench-only record, use
 `python "$TB/make_record.py" "$W/bench" --benches-only`. This records measured
-failures and omits sweep and RTL conclusions. The recorder returns a nonzero
-status when a bound fails.
+failures and names unfinished stopped-clock or range benches. It requires the
+clock, static and forced-step benches. A failed bound or unfinished bench gives
+a nonzero exit status.
 
 The recorder verifies the staged schematic, deck, output digests and PDK
 revision against local run receipts or the batch worker report before publishing

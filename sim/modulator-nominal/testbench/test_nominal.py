@@ -56,8 +56,10 @@ class NominalEvidence(unittest.TestCase):
                        transfer_v=1e-6, cm_v=.6)
                   for name, sign in loaded.RANGES.items() for stage in (1, 2)]
         sweeps = {"dc_p65": data("sweeps.json")["dc_p65"]}
+        stops = [dict(case="stop", stage=2, previous_y=-y, y=y, dac_reversal=True, step_v=.0018,
+                      res_v=0, gainerr_v=0) for y in (-1, 1)]
         args = (data("provenance.json"), settle, benches["clock"], benches["static"],
-                sweeps, data("replay.json"), ranges)
+                sweeps, data("replay.json"), ranges, stops)
         _, failed = make_record.render(*args)
         self.assertFalse(failed)
         sweeps["dc_p65"]["int1_resid_max_uv"] = 100_000

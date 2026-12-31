@@ -50,6 +50,14 @@ def verify_unit(unit, netlist, receipt, *, batch=False):
 def verify_runs(bench, sweep=None):
     names = [*BENCH_DECKS, *loaded.STOPS, *loaded.RANGES]
     units = {name: bench/name for name in names}
+    missing = []
+    if sweep is None:
+        # A diagnostic record can preserve completed observations as the rest
+        # of a long campaign runs. The full record always requires every unit.
+        missing = [name for name in (*loaded.STOPS, *loaded.RANGES)
+                   if not (units[name]/"run.json").is_file()]
+        for name in missing:
+            del units[name]
     reference = units["settle"] / d.NETLIST.name
     netlist = sha(reference)
     verify_hash(d.NETLIST, netlist)
@@ -88,4 +96,4 @@ def verify_runs(bench, sweep=None):
         raise ValueError(f"Inconsistent or unpinned simulator PDK revisions: {versions}")
     return units, reference, {"netlist_sha256": netlist, "pdk_variant": "ihp-sg13g2",
                               "pdk_version": versions.pop(), "simulators": sorted(engines),
-                              "batch_job": job}
+                              "batch_job": job, "unmeasured_benches": missing}
