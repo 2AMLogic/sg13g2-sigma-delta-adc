@@ -331,11 +331,14 @@ def main(bench, sweep=None, *, partial_sweep=False, prefixes=None):
     static = {f"stage{stage}_{key}": value
               for stage, name in ((1, "static"), (2, "static2"))
               for key, value in analyze_benches.static(units[name]/f"{name}.txt").items()}
-    prov = dict(record=rid, utc=now.isoformat(), analysis_commit=head, netlist_generator_sha256=sha(generator), **run_info,
+    prov = dict(record=rid, utc=now.isoformat(), analysis_commit=head,
+                circuit_commit=git("log", "-1", "--format=%H", "--", "design/sd2_modulator.spice"),
+                netlist_generator_sha256=sha(generator), **run_info,
                 scope=("partial sweeps" if partial_sweep else "full") if sweep else "benches only",
+                rtl_commit=git("log", "-1", "--format=%H", "--", "rtl/sinc3_decimator.v") if sweep else None,
                 rtl_sha256=sha(d.ROOT/"rtl/sinc3_decimator.v") if sweep else None,
                 tuple=dict(mos="mos_tt", mim="cap_typ", res="res_typ", temp_c=27,
-                           vdda_v=d.VDD, vddd_v=d.VDD))
+                           vdda_v=d.VDD, vddd_v=d.VDD, fclk_hz=d.FCLK))
     sweeps, bit_hashes = {}, {}
     with tempfile.TemporaryDirectory(dir=EXP) as scratch:
         out = pathlib.Path(scratch)/rid
