@@ -6,9 +6,9 @@
 Each is one ngspice run; the multi-case stimulus sweeps are in decks.py.
 """
 
+import argparse
 import pathlib
 import shutil
-import sys
 
 import decks as d
 import loaded
@@ -17,7 +17,6 @@ import loaded
 # input opposes y, so every step is the largest one for 0.65 D:
 # |v - y D| = 1.65 D-units of 0.6 V.  Two DAC reversals are included.
 SEQ = [(+1, -1)] * 2 + [(-1, +1)] * 4 + [(+1, -1)] * 4
-TSLOW = 1.0e-6            # slow source-clock period; phases last ~500 ns
 NRST = 16                 # clocks in reset, for the SC common-mode loops
 VPK = 0.65 * d.D          # differential input magnitude
 
@@ -34,29 +33,46 @@ def pwl(levels, t_edges, edge=1e-9, startup=None):
     return "pwl(" + " ".join(pts) + ")"
 
 
-def settle_deck():
+# Each unit follows the same nominal history and extends just its last phase.
+FORCED = {f"settle_{k}_p{phase}": (k, phase)
+          for k in range(NRST, NRST + len(SEQ)) for phase in (1, 2)}
+
+
+def settle_deck(name, *, reltol=5e-5):
+    k, phase = FORCED[name]
     seq = [(+1, -1)] * NRST + SEQ
-    n = len(seq)
+    # In phase two, the next input transition falls BEFORE the 110 ns read.
+    # Keep it in the stopped history. Freeze all sources after evaluation.
+    inputs = seq[:k + phase]
+    decisions = seq[:k + 1]
     # Input changes during phase 2; the forced latch decision arrives just
     # after phase one rises, before reference acquisition.
-    vin_t = [0] + [d.T0 + (i - 0.5) * TSLOW + 50e-9 for i in range(1, n)]
-    y_t = [0] + [d.T0 + i * TSLOW + 2e-9 for i in range(1, n)]
-    vp = pwl([0.6 + s * VPK / 2 for s, _ in seq], vin_t, startup=(0.6, 20e-9))
-    vn = pwl([0.6 - s * VPK / 2 for s, _ in seq], vin_t, startup=(0.6, 20e-9))
-    y = pwl([1.2 if yy > 0 else 0.0 for _, yy in seq], y_t, startup=(1.2, 2e-9))
-    yb = pwl([0.0 if yy > 0 else 1.2 for _, yy in seq], y_t, startup=(0.0, 2e-9))
+    vin_t = [0] + [d.T0 + (i - 0.5) * d.T + 50e-9 for i in range(1, len(inputs))]
+    y_t = [0] + [d.T0 + i * d.T + 6e-9 for i in range(1, len(decisions))]
+    vp = pwl([0.6 + s * VPK / 2 for s, _ in inputs], vin_t, startup=(0.6, 20e-9))
+    vn = pwl([0.6 - s * VPK / 2 for s, _ in inputs], vin_t, startup=(0.6, 20e-9))
+    y = pwl([1.2 if yy > 0 else 0.0 for _, yy in decisions], y_t, startup=(1.2, 2e-9))
+    yb = pwl([0.0 if yy > 0 else 1.2 for _, yy in decisions], y_t, startup=(0.0, 2e-9))
     nodes = []
     for side in "pn":
         nodes += [f"v(x.{k}{side})" for k in ("t1", "bi", "bd", "t2", "bs", "be", "s1", "s2")]
     nodes += [f"v(o{k})" for k in ("1p", "1n", "2p", "2n")]
     nodes += ["v(p1e)", "v(p2e)", "v(vinp)", "v(vinn)", "v(y)"]
-    rst_end = d.T0 + NRST * TSLOW - 100e-9
-    body = [f"save {' '.join(nodes)}", f"tran 2n {n * TSLOW:.9e} 0 4n"]
-    body += d.complete_transient(n * TSLOW)
-    body += ["set wr_singlescale", "option numdgt=12", f"wrdata settle.txt {' '.join(nodes)}"]
-    return (d.header("settling bench: slow clock, forced DAC sequence")
+    nodes += ["v(x.td1p)", "v(x.td1n)", "v(p1)", "v(p1b)", "v(p1eb)", "v(p2)", "v(p2b)", "v(p2eb)"]
+    rst_end = d.T0 + NRST * d.T - 100e-9
+    rise = d.T0 + k * d.T
+    stop = rise + (phase-1) * d.T / 2 + 425e-9
+    # Complete k regular pulses. The final rising edge is either held
+    # high (p1), or is a complete regular pulse followed by low (p2).
+    pulses = k + (phase == 2)
+    hold = f"pwl(0 0 {rise:.15e} 0 {rise+0.2e-9:.15e} 1.2)" if phase == 1 else "0"
+    body = [f"save {' '.join(nodes)}", f"tran 1n {stop:.15e} {(k-1)*d.T:.15e} 1n"]
+    body += d.complete_transient(stop)
+    body += ["set wr_singlescale", f"wrdata {name}.txt {' '.join(nodes)}"]
+    return (d.header(f"{name}: forced nominal transfer, extended phase {phase}")
             + d.sources(vp, vn)
-            + f"Vclk clk 0 pulse(0 1.2 {d.T0:g} 0.2n 0.2n {TSLOW / 2 - 0.2e-9:.9e} {TSLOW:.9e})\n"
+            + f"Vclk clk hold pulse(0 1.2 {d.T0:g} 0.2n 0.2n {d.T/2-0.2e-9:.12e} {d.T:.12e} {pulses})\n"
+            + f"Vhold hold 0 {hold}\n"
             + f"Vrst rst 0 pwl(0 1.2 {rst_end:.9e} 1.2 {rst_end + 1e-9:.9e} 0)\n"
             + f"Vy y 0 {y}\nVyb yb 0 {yb}\n"
             + "XB vbn vbp vref1 vbpc vbnc ibcmp vdd 0 bias\n"
@@ -66,8 +82,8 @@ def settle_deck():
             # The comparator loads o2 and kicks it at the latch clock. Its
             # outputs stay open so the DAC sequence remains forced.
             + "XCMP o2p o2n p1 ibcmp latch latchb vdd 0 comparator\n"
-            + d.reset_nodeset("x.", "")
-            + ".option method=gear reltol=5e-5 vntol=3e-7 abstol=1e-12 chgtol=5e-16\n"
+            + d.reset_nodeset("x.", "", "latch")
+            + f".option method=gear reltol={reltol:g} vntol=1e-9 abstol=1e-13 chgtol=1e-16\n"
             + d.control("\n".join(body)))
 
 
@@ -131,12 +147,35 @@ R4 outn inp 1meg
 def main(build):
     build.mkdir(parents=True, exist_ok=True)
     shutil.copy(d.NETLIST, build / d.NETLIST.name)
-    for name in (*loaded.STOPS, *loaded.RANGES):
+    for name in (*loaded.REQUIRED_STOPS, *loaded.RANGES):
         (build / f"{name}.spice").write_text(loaded.deck(name))
-    for name, text in (("settle", settle_deck()), ("clock", clock_deck()),
+    for name in FORCED:
+        (build / f"{name}.spice").write_text(settle_deck(name))
+    for name, text in (("clock", clock_deck()),
                        ("static", static_deck()), ("static2", static_deck(2))):
         (build / f"{name}.spice").write_text(text)
 
 
 if __name__ == "__main__":
-    main(pathlib.Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build", type=pathlib.Path)
+    parser.add_argument("--sweep-stop", nargs=2, metavar=("CASE", "CLOCK"),
+                        help="generate a stopped transfer on the continuous sweep's solver grid")
+    parser.add_argument("--refine-edges", action="store_true", help="match a refined-grid sweep stop")
+    args = parser.parse_args()
+    if args.sweep_stop:
+        case, clock_text = args.sweep_stop
+        if case not in d.CASES:
+            parser.error(f"unknown nominal sweep {case}")
+        try:
+            clock = int(clock_text)
+            text = loaded.sweep_stop(case, clock, refine_edges=args.refine_edges)
+        except ValueError as error:
+            parser.error(str(error))
+        args.build.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(d.NETLIST, args.build / d.NETLIST.name)
+        (args.build / f"stop_{case}_{clock}.spice").write_text(text)
+    elif args.refine_edges:
+        parser.error("--refine-edges requires --sweep-stop")
+    else:
+        main(args.build.resolve())

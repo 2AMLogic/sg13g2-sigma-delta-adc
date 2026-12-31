@@ -1,0 +1,23 @@
+{
+  "record": "20261231-082705-93efdee",
+  "utc": "2026-12-31T08:27:05.063062+00:00",
+  "scope": "Diagnostic prefixes, stopped transfer and aborted sweeps",
+  "analysis_commit": "93efdee4042a7fff1852c316f422523d6af9bce9",
+  "circuit_commit": "1274e324e250d3fe1debbf33e11998d340e6ac75",
+  "netlist_sha256": "54c8af5096e8a6a1b7708120382a4407dacfcf43af4726ee538e28d9b8f69c35",
+  "netlist_generator_sha256": "07d4fc9153fc2ae4f4c804bce1c423db256fdb7b128380dc8d92dcf203978f7f",
+  "simulators": [
+    "ngspice-47 : Circuit level simulation program"
+  ],
+  "pdk_variant": "ihp-sg13g2",
+  "pdk_version": "0.3.0",
+  "tuple": {
+    "mos": "mos_tt",
+    "mim": "cap_typ",
+    "res": "res_typ",
+    "temp_c": 27,
+    "vdda_v": 1.2,
+    "vddd_v": 1.2,
+    "fclk_hz": 4096000.0
+  }
+}

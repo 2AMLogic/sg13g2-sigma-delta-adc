@@ -31,15 +31,15 @@ Design stage: spec
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Schematic simulation is in progress (issue #3), at the nominal tuple only.** The transistor-level modulator
-has recorded closed-loop TT, 27 °C, 1.20 V captures and a circuit-bit replay
-through the decimator RTL. The original schematic failed the small-step
-settling and loaded-range checks. The revised schematic adds stage-two gain
-boosters, phase-one DAC acquisition and complementary reset common-mode
-servos. Full nominal
-acceptance of this revision remains pending, so the design stage stays `spec`. The replayed bits come from an earlier netlist. See the [measurements and replay
-instructions](sim/modulator-nominal/README.md). PVT and rail sequencing (#9),
-noise and mismatch (#10), and SNDR, dynamic range and power (#11) remain open.
+**Nominal schematic verification is in progress (issue #3).** The modulator uses
+stage-two gain boosters, phase-one DAC acquisition and complementary reset
+common-mode servos. The revised stage-one input and DAC use separate top plates.
+At TT, 27 °C and 1.20 V, both driven clock gaps exceed 1 ns. The 8 kHz
+input-acquisition and 1 kHz small-step settling checks exceed their budgets.
+Fresh positive and negative 0.50 D captures from this circuit pass the signed sinc³ RTL replay.
+The [nominal measurements](sim/modulator-nominal/records/20261231-094854-2e816d3.md) and [additional sweeps](sim/modulator-nominal/records/20261231-095919-143a812.md) cover 9 of the 12 continuous cases.
+PVT and rail sequencing (#9), noise and mismatch (#10), and SNDR, dynamic range
+and power (#11) remain open.
 
 **What exists:** a second-order modulator netlist (`design/`), a `sinc³` decimator (`rtl/`) with a cocotb regression driven by an ideal modulator model (`verification/`), and an SG13G2 SPICE harness with a wiring smoke test (`sim/`).
 

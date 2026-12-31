@@ -1,0 +1,34 @@
+{
+  "circuit_commit": "1274e324e250d3fe1debbf33e11998d340e6ac75",
+  "netlist_generator_sha256": "07d4fc9153fc2ae4f4c804bce1c423db256fdb7b128380dc8d92dcf203978f7f",
+  "netlist_sha256": "54c8af5096e8a6a1b7708120382a4407dacfcf43af4726ee538e28d9b8f69c35",
+  "pdk_variant": "ihp-sg13g2",
+  "pdk_version": "0.3.0",
+  "simulators": [
+    "ngspice-47 : Circuit level simulation program"
+  ],
+  "rtl_commit": "6bf95bbf565884c251017d034bc71459a5121a49",
+  "rtl_sha256": "edad4c6f9afcec2d6bd0fe0c834fd9b693f42a82028a1183b770676e63687164",
+  "tuple": {
+    "mos": "mos_tt",
+    "mim": "cap_typ",
+    "res": "res_typ",
+    "temp_c": 27,
+    "vdda_v": 1.2,
+    "vddd_v": 1.2,
+    "fclk_hz": 4096000.0
+  },
+  "record": "20261231-095919-143a812",
+  "utc": "2026-12-31T09:59:19.459351+00:00",
+  "analysis_commit": "143a8126a553ee4b8dc72fdef9bf94bce420f9bf",
+  "scope": "additional complete nominal sweeps",
+  "prior_record": "20261231-094854-2e816d3",
+  "bench_fclk_hz": {
+    "sin8k_25": 4096000.0,
+    "sin8k_50": 4096000.0
+  },
+  "sweep_time_grids": {
+    "sin8k_25": "refined clock edges",
+    "sin8k_50": "refined clock edges"
+  }
+}

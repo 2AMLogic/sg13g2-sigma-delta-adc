@@ -15,7 +15,7 @@ Devices: `sg13_lv_nmos`, `sg13_lv_pmos`, `cap_cmim`, `rppd`. Top cell:
 | Subcircuit | Content |
 |---|---|
 | `clkgen` | Two-phase non-overlapping clock from `clk`, with early (`p1e`, `p2e`) falling edges for bottom-plate sampling |
-| `tg_sw`, `tg_small` | Complementary transmission gates (10/30 um and 1/2 um, L = 0.13 um) |
+| `tg_input`, `tg_track`, `tg_sw`, `tg_sample`, `tg_small` | Complementary transmission gates, L = 0.13 µm. The stage-one input bottom and top switches use 30/80 and 30/90 µm NMOS/PMOS widths. The other signal switches use 10/30 µm, the smaller phase-one top clamps 4/12 µm, and the common-mode feedback switches 1/2 µm. |
 | `sd2_loop` | Both integrator stages, sampling and integrating capacitors, one-bit DAC |
 | `ota`, `ota2` | Fully differential two-stage amplifiers. Both use folded-cascode PMOS input and cascoded PMOS common-source output with 2 pF Miller compensation and a 400 ohm `rppd` nulling resistor. Stage two adds differential cascode gain boosters and longer cascodes. |
 | `sccmfb` | Switched-capacitor common-mode feedback, one per amplifier stage. The stage-one output loop uses 14 µm refresh capacitors. |
@@ -45,8 +45,20 @@ This is the loop of [DR-0001](../spec/decision-records/DR-0001-modulator-supply-
 | Time in the 244.14 ns clock | Event |
 |---|---|
 | Source clock rises | `p1`, `p1e` rise. The latch strobes on `p1` and decides on the held stage-2 output. Both stages sample their signal and the opposite reference selected by the one-bit decision. |
-| Source clock falls | `p1e` falls (top plates released), about 1 ns later `p1` falls, about 1 ns later `p2`, `p2e` rise. Both stages transfer the held signal and DAC charge; both lower DAC plates connect to VCM. |
-| Next rise | Same sequence from phase 2 to phase 1. |
+| Source clock falls | `p1e` falls (top plates released), the delayed `p1` falls after the held charges settle, then the interlock enables `p2` and `p2e`. Both stages transfer the held signal and DAC charge; both lower DAC plates connect to VCM. |
+| Next rise | The shorter phase-two delay releases its bottom plates and the interlock enables phase one. |
+
+Stage one gives the input and DAC capacitors independent top plates. Each
+samples against VCM in phase one and connects to the same summing node in
+phase two. This prevents the moving input from redistributing charge onto
+the DAC capacitor after the top switches open. The wider input switch pair
+tracks the sine slew through the 100 Ω pin drivers. Its bottom-plate
+transmission gate balances NMOS and PMOS conductance over the input swing.
+The stage-one DAC clamp and the shared stage-two top-plate clamp use the
+smaller 4/12 µm devices to limit charge injection.
+The six inverters that delay the phase-one bottom-plate release use 1.3 µm
+channels. The interphase delays and the phase-two release chain use 0.5 µm
+channels.
 
 ### Assumptions
 

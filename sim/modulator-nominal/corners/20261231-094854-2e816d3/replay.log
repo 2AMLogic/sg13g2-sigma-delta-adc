@@ -1,0 +1,17 @@
+     -.--ns INFO     gpi                                ..mbed/gpi_embed.cpp:93   in _embed_init_python              Using Python 3.12.4 interpreter at /workspace/work/2amlogic-sg13g2-sigma-delta-adc-9d2a3368/.loom/worktrees/2amlogic-sg13g2-sigma-delta-adc-9d2a3368/issue-3/.venv/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:79   in gpi_print_registered_impl       VPI registered
+     0.00ns INFO     cocotb                             Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb                             Seeding Python random module with 1798710562
+     0.00ns INFO     cocotb                             Initialized cocotb v2.0.1 from /workspace/work/2amlogic-sg13g2-sigma-delta-adc-9d2a3368/.loom/worktrees/2amlogic-sg13g2-sigma-delta-adc-9d2a3368/issue-3/.venv/lib/python3.12/site-packages/cocotb
+     0.00ns INFO     cocotb.regression                  pytest not found, install it to enable better AssertionError messages
+     0.00ns INFO     cocotb                             Running tests
+     0.00ns INFO     cocotb.regression                  running test_circuit_replay.circuit_bits_match_reference (1/1)
+533628.00ns INFO     cocotb.regression                  test_circuit_replay.circuit_bits_match_reference passed
+533628.00ns INFO     cocotb.regression                  **********************************************************************************************************
+                                                        ** TEST                                              STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        **********************************************************************************************************
+                                                        ** test_circuit_replay.circuit_bits_match_reference   PASS      533628.00           0.19    2807348.70  **
+                                                        **********************************************************************************************************
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                 533628.00           0.19    2780739.87  **
+                                                        **********************************************************************************************************
+1/1 replay tests passed (20261231-094854-2e816d3)

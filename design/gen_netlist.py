@@ -37,6 +37,19 @@ HEADER = """\
 XN a on b vss sg13_lv_nmos w=10u l=0.13u ng=2
 XP a onb b vdd sg13_lv_pmos w=30u l=0.13u ng=6
 .ends
+* Signal-path acquisition gates. The bottom switch balances conductance over Vin.
+.subckt tg_input a b on onb vdd vss
+XN a on b vss sg13_lv_nmos w=30u l=0.13u ng=6
+XP a onb b vdd sg13_lv_pmos w=80u l=0.13u ng=16
+.ends
+.subckt tg_track a b on onb vdd vss
+XN a on b vss sg13_lv_nmos w=30u l=0.13u ng=6
+XP a onb b vdd sg13_lv_pmos w=90u l=0.13u ng=18
+.ends
+.subckt tg_sample a b on onb vdd vss
+XN a on b vss sg13_lv_nmos w=4u l=0.13u ng=2
+XP a onb b vdd sg13_lv_pmos w=12u l=0.13u ng=4
+.ends
 .subckt tg_small a b on onb vdd vss
 XN a on b vss sg13_lv_nmos w=1u l=0.13u
 XP a onb b vdd sg13_lv_pmos w=2u l=0.13u
@@ -51,17 +64,17 @@ XPB y b vdd vdd sg13_lv_pmos w=4u l=0.13u ng=2
 XNA y a n vss sg13_lv_nmos w=4u l=0.13u ng=2
 XNB n b vss vss sg13_lv_nmos w=4u l=0.13u ng=2
 .ends
-.subckt dinv a y vdd vss
-XP y a vdd vdd sg13_lv_pmos w=1u l=0.5u
-XN y a vss vss sg13_lv_nmos w=0.5u l=0.5u
+.subckt dinv a y vdd vss len=0.5u
+XP y a vdd vdd sg13_lv_pmos w=1u l='len'
+XN y a vss vss sg13_lv_nmos w=0.5u l='len'
 .ends
-.subckt delay a y vdd vss
-X1 a n1 vdd vss dinv
-X2 n1 n2 vdd vss dinv
-X3 n2 n3 vdd vss dinv
-X4 n3 n4 vdd vss dinv
-X5 n4 n5 vdd vss dinv
-X6 n5 y vdd vss dinv
+.subckt delay a y vdd vss len=0.5u
+X1 a n1 vdd vss dinv len='len'
+X2 n1 n2 vdd vss dinv len='len'
+X3 n2 n3 vdd vss dinv len='len'
+X4 n3 n4 vdd vss dinv len='len'
+X5 n4 n5 vdd vss dinv len='len'
+X6 n5 y vdd vss dinv len='len'
 .ends
 * driver pair: on follows a, onb is its complement
 .subckt drv a on onb vdd vss
@@ -73,10 +86,10 @@ X3 on onb vdd vss inv k=4
 * ---- two-phase non-overlapping clock ------------------------------------
 * pNe falls first (top-plate switches, bottom-plate sampling); pN falls one
 * delay later and, through a second delay, releases the opposite phase.
-.subckt phase en other_off e eb p pb off vdd vss
+.subckt phase en other_off e eb p pb off vdd vss lead=0.5u
 XNA en other_off qn vdd vss nand2
 XI qn q vdd vss inv
-XDE q qd vdd vss delay
+XDE q qd vdd vss delay len='lead'
 * p = q OR qd
 XI1 q qb vdd vss inv
 XI2 qd qdb vdd vss inv
@@ -89,7 +102,7 @@ XDF pn off vdd vss delay
 .subckt clkgen clk p1e p1eb p1 p1b p2e p2eb p2 p2b vdd vss
 XI clk nclk vdd vss inv
 XI2 nclk bclk vdd vss inv
-XPH1 bclk off2 p1e p1eb p1 p1b off1 vdd vss phase
+XPH1 bclk off2 p1e p1eb p1 p1b off1 vdd vss phase lead=1.3u
 XPH2 nclk off1 p2e p2eb p2 p2b off2 vdd vss phase
 .ends
 
@@ -330,12 +343,14 @@ def core_text():
         ref_hi, ref_lo = ("vrefp", "vrefn") if side == "p" else ("vrefn", "vrefp")
         L += [f"* -- side {side}: stage 1",
               cap(f"IN{side}", f"t1{side}", f"bi{side}", CS_UNITS),
-              cap(f"D1{side}", f"t1{side}", f"bd{side}", CS_UNITS),
-              tg(f"SI1{side}", f"bi{side}", vin, "p1", "p1b"),
+              cap(f"D1{side}", f"td1{side}", f"bd{side}", CS_UNITS),
+              tg(f"SI1{side}", f"bi{side}", vin, "p1", "p1b", "input"),
               tg(f"SI2{side}", f"bi{side}", "vcm", "p2", "p2b"),
               *dac_switches("SD", side, f"bd{side}", ref_hi, ref_lo, DAC_PHASES[0]),
-              tg(f"ST1{side}", f"t1{side}", "vcm", "p1e", "p1eb"),
+              tg(f"ST1{side}", f"t1{side}", "vcm", "p1e", "p1eb", "track"),
               tg(f"ST2{side}", f"t1{side}", f"s1{other}", "p2e", "p2eb"),
+              tg(f"STD1{side}", f"td1{side}", "vcm", "p1e", "p1eb", "sample"),
+              tg(f"STD2{side}", f"td1{side}", f"s1{other}", "p2e", "p2eb"),
               # outp is fed back to the inn summing node, and vice versa
               cap(f"I1{side}", f"s1{other}", f"o1{side}", CI1_UNITS),
               tg(f"SR1{side}", f"s1{other}", f"o1{side}", "rstd", "rstb"),
@@ -345,7 +360,7 @@ def core_text():
               tg(f"SS1{side}", f"bs{side}", f"o1{side}", "p1", "p1b"),
               tg(f"SS2{side}", f"bs{side}", "vcm", "p2", "p2b"),
               *dac_switches("SE", side, f"be{side}", ref_hi, ref_lo, DAC_PHASES[1]),
-              tg(f"ST3{side}", f"t2{side}", "vcm", "p1e", "p1eb"),
+              tg(f"ST3{side}", f"t2{side}", "vcm", "p1e", "p1eb", "sample"),
               tg(f"ST4{side}", f"t2{side}", f"s2{other}", "p2e", "p2eb"),
               cap(f"I2{side}", f"s2{other}", f"o2{side}", CI2_UNITS),
               tg(f"SR2{side}", f"s2{other}", f"o2{side}", "rstd", "rstb")]
