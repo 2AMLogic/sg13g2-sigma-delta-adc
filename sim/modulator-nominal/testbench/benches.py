@@ -11,6 +11,7 @@ import shutil
 import sys
 
 import decks as d
+import loaded
 
 # Forced DAC sequence for the settling bench: (input sign, y) per clock.  The
 # input opposes y, so every step is the largest one for 0.65 D:
@@ -43,7 +44,7 @@ def settle_deck():
     for side in "pn":
         nodes += [f"v(x.{k}{side})" for k in ("t1", "bi", "bd", "t2", "bs", "be", "s1", "s2")]
     nodes += [f"v(o{k})" for k in ("1p", "1n", "2p", "2n")]
-    nodes += ["v(p1)", "v(p2)", "v(vinp)", "v(vinn)", "v(y)"]
+    nodes += ["v(p1e)", "v(p2e)", "v(vinp)", "v(vinn)", "v(y)"]
     rst_end = d.T0 + NRST * TSLOW - 100e-9
     body = [f"save {' '.join(nodes)}",
             f"tran 2n {n * TSLOW:.9e} 0 4n",
@@ -113,6 +114,8 @@ R4 outn inp 1meg
 def main(build):
     build.mkdir(parents=True, exist_ok=True)
     shutil.copy(d.NETLIST, build / d.NETLIST.name)
+    for name in (*loaded.STOPS, *loaded.RANGES):
+        (build / f"{name}.spice").write_text(loaded.deck(name))
     for name, text in (("settle", settle_deck()), ("clock", clock_deck()),
                        ("static", static_deck())):
         (build / f"{name}.spice").write_text(text)

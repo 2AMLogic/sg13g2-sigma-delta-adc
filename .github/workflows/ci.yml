@@ -36,3 +36,5 @@ jobs:
         run: python design/gen_netlist.py --check
       - name: Replay recorded circuit bits through the decimator RTL
         run: python verification/replay_circuit.py
+      - name: Nominal analog evidence regression
+        run: python -m unittest discover -s sim/modulator-nominal/testbench -v

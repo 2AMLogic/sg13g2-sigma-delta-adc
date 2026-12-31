@@ -33,9 +33,10 @@ Design stage: schematic-sim
 
 **Schematic simulation, nominal tuple only.** The transistor-level modulator
 runs closed-loop at TT, 27 °C, 1.20 V, and its recorded bits replay through the
-decimator RTL ([records](sim/modulator-nominal/records)). This is not
-qualification: PVT and rail sequencing (#9), noise and mismatch (#10), and SNDR,
-dynamic range and power (#11) are open.
+decimator RTL. The corrected nominal tests expose stage-two settling and
+finite-gain errors on small transfers. See the [measurements and replay
+instructions](sim/modulator-nominal/README.md). PVT and rail sequencing (#9),
+noise and mismatch (#10), and SNDR, dynamic range and power (#11) remain open.
 
 **What exists:** a second-order modulator netlist (`design/`), a `sinc³` decimator (`rtl/`) with a cocotb regression driven by an ideal modulator model (`verification/`), and an SG13G2 SPICE harness with a wiring smoke test (`sim/`).
 

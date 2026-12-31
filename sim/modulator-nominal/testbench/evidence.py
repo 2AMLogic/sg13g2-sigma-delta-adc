@@ -1,0 +1,91 @@
+"""Verify run-time receipts before admitting measurements to a nominal record."""
+
+import hashlib
+import json
+
+import benches
+import decks as d
+import loaded
+from run_local import sha
+
+BENCH_DECKS = {"settle": benches.settle_deck, "clock": benches.clock_deck,
+               "static": benches.static_deck}
+
+
+def expected_deck(name):
+    if name in BENCH_DECKS:
+        return BENCH_DECKS[name]()
+    if name in loaded.STOPS or name in loaded.RANGES:
+        return loaded.deck(name)
+    return d.sweep_deck(name)
+
+
+def verify_hash(path, expected):
+    if sha(path) != expected:
+        raise ValueError(f"{path}: does not match run-time digest")
+
+
+def verify_unit(unit, netlist, receipt, *, batch=False):
+    name = unit.name
+    deck = unit / f"{name}.spice"
+    expected_hash = hashlib.sha256(expected_deck(name).encode()).hexdigest()
+    verify_hash(deck, expected_hash)
+    inputs = receipt["input_sha256"]
+    if inputs.get(d.NETLIST.name) != netlist:
+        raise ValueError(f"{name}: different simulated netlist")
+    if batch:
+        if (receipt["id"] != name or receipt["status"] != "pass" or receipt["exit_code"] != 0
+                or receipt["deck_sha256"] != expected_hash
+                or receipt["include_sha256"].get(d.NETLIST.name) != netlist):
+            raise ValueError(f"{name}: failed or inconsistent batch unit")
+    else:
+        verify_hash(unit / d.NETLIST.name, netlist)
+        verify_hash(deck, inputs[deck.name])
+        verify_hash(unit / "stdout.bin", receipt["output_sha256"]["stdout.bin"])
+    outputs = ["samples.txt", "held.txt", "extrema.txt"] if name in d.CASES else [f"{name}.txt"]
+    for f in outputs:
+        verify_hash(unit / f, receipt["output_sha256"][f])
+
+
+def verify_runs(bench, sweep=None):
+    names = [*BENCH_DECKS, *loaded.STOPS, *loaded.RANGES]
+    units = {name: bench/name for name in names}
+    reference = units["settle"] / d.NETLIST.name
+    netlist = sha(reference)
+    verify_hash(d.NETLIST, netlist)
+    job = None
+    versions, engines = set(), set()
+    batch_units = {}
+    if sweep is not None:
+        for name in d.CASES:
+            units[name] = sweep/("out-long" if name.startswith("sin1k") else "out-short")/name
+        path = sweep/"short.report.json"
+        if path.exists():
+            report = json.loads(path.read_text())
+            short = {name for name in d.CASES if not name.startswith("sin1k")}
+            batch_units = {u["id"]: u for u in report["units"]}
+            if (report["status"] != "pass" or report["passed"] != len(short)
+                    or len(report["units"]) != len(short) or set(batch_units) != short):
+                raise ValueError("short: incomplete batch report")
+            remote = report["environment"]["remote"]
+            pdk = remote["worker_environment"]["pdk"]
+            if pdk["variant"] != "ihp-sg13g2":
+                raise ValueError("short: unexpected worker PDK")
+            versions.add(pdk["install"]["version"])
+            job = remote["job_id"]
+    for name, unit in units.items():
+        if name in batch_units:
+            receipt = batch_units[name]
+        else:
+            receipt = json.loads((unit/"run.json").read_text())
+            if receipt["pdk_variant"] != "ihp-sg13g2":
+                raise ValueError(f"{name}: unexpected local PDK")
+            versions.add(receipt["pdk_version"])
+        verify_unit(unit, netlist, receipt, batch=name in batch_units)
+        engines.add(receipt["engine_version"])
+    pin = json.loads((d.ROOT/"sim/toolchain.json").read_text())["pdk_version"]
+    if versions != {pin}:
+        raise ValueError(f"Inconsistent or unpinned simulator PDK revisions: {versions}")
+    return units, reference, {"netlist_sha256": netlist, "pdk_variant": "ihp-sg13g2",
+                              "pdk_version": versions.pop(), "simulators": sorted(engines),
+                              "batch_job": job}

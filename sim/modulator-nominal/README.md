@@ -1,53 +1,85 @@
-# modulator-nominal
+# Nominal modulator simulation
 
-Schematic smoke of [`design/sd2_modulator.spice`](../../design/README.md) at one
-tuple: MOS `mos_tt`, MIM `cap_typ`, resistor `res_typ`, 27 C,
-VDDA = VDDD = 1.20 V, 4.096 MHz. Records are append-only:
-`records/<id>.md` with raw evidence in `corners/<id>/`.
+The benches exercise the transistor-level modulator at 4.096 MHz, MOS TT, typical
+MIM and resistors, 27 °C and 1.20 V. The first record, `20261230-222418-b615a77`,
+predates the small-step, held-charge and loaded-range checks below. Its analog
+pass table is superseded. Its two circuit bitstreams remain available for RTL replay.
 
-| Bench | Deck source | What it measures |
-|---|---|---|
-| `settle` | `testbench/benches.py` | Loop with a 1 us source clock and a forced DAC sequence: acquisition, settling, finite-gain and transfer errors |
-| `clock` | `testbench/benches.py` | Full modulator at 4.096 MHz: non-overlap at the switch gates |
-| `static` | `testbench/benches.py` | DC gain of the amplifier against differential output, for the linear range. A DC sweep with ideal continuous CMFB, not the switched loop |
-| `dc_*`, `sin8k_*`, `sin1k_*_s0..s7` | `testbench/decks.py` | Full modulator: DC at +/-0.25, 0.50, 0.65 D; 8 kHz sines; one 1 kHz period per amplitude as eight 45-degree segments, each run from reset |
+| Bench | Measurement |
+|---|---|
+| `clock` | Non-overlap at the driven switch gates and time-integrated VDD current |
+| `settle` | Full-step acquisition and forced large-signal transfers with a 400 ns reference in the same phase |
+| `stop_{p,m}{25,31}` | Full modulator with its physical latch and ±0.65 D DC input. Only the final phase 2 is extended, on the indicated zero-based clock |
+| `range_{p,m}` | Monotonic walk from reset with ±0.65 D input, opposite DAC polarity, both stages loaded, switched CMFB and the physical comparator on stage two |
+| `static` | Diagnostic DC gain with continuous common-mode feedback |
+| `dc_*`, `sin8k_*`, `sin1k_*` | Closed-loop DC and sine trajectories at 0.25, 0.50 and 0.65 D, with pin extrema through startup and operation |
 
-The 1 kHz period is segmented because one run does not fit the fleet's one-hour
-job ceiling. The segments cover every input value and slope of the period, but
-they are not one continuous capture.
+## Measurements
 
-These benches use their own deck composition, not `sim/harness/`: the harness
-runs a PVT grid of one testbench, and this smoke is one tuple with many stimuli.
+For each integration test the dynamic tail is the difference between the output
+at 110 and 400 ns after the measured `p2e` rising midpoint. Both the dynamic
+and finite-gain errors are divided by that transfer's demanded step. The
+acquisition check uses the full step on the respective sampling capacitor.
 
-## Replay
+Let `e = V(inp) − V(inn)`. In the positive output half the integrating
+capacitor's top plate sees the negative summing node. The integrating
+capacitor and summing-node parasitic therefore contribute
+`(1 + Cp/Ci)(e_before − e_final)` of differential output error.
+During acquisition both sampling and DAC top plates start at common mode.
+Connecting them to the summing nodes contributes `−(Cs + Cdac)e_final/Ci`.
+The estimate uses the design allowance of 0.5 pF for Cp.
 
-Needs IHP-Open-PDK 0.3.0 with OSDI binaries, ngspice >= 46, Python with NumPy,
-and cocotb + Icarus (see [verification](../../verification/README.md)). From this
-directory's `testbench/`, with `$W` a scratch directory:
+The sweep reads differential bottom-minus-top voltages across the four
+sampling capacitors after the early top-plate switches have opened and while
+the bottom plates are still driven. It checks both complementary gate drives
+at each scored sample. The ideal increment is
+`(Cs/Ci) Vsignal_held + (Cdac/Ci)(Vdac_held − yD)`. The output and latch bit
+are read at the end of the same phase 2. The first 16 clocks are excluded from
+transfer scoring. Each 1 kHz deck runs continuously for another 4,096 clocks.
 
+The range walks stop crediting a polarity at its first failed transfer,
+common-mode miss or loss of monotonicity. The reported symmetric range is the
+smaller of the positive and negative extents. The bench uses a 70 ppm total
+transfer screen (the sum of the acquisition, dynamic and finite-gain
+allocations) and ±50 mV of common-mode error. For the overload sweeps it
+compares the entire startup and running waveforms against that range, and
+checks the largest loaded transfer residual against 70 ppm of a full step.
+The individual 10 and 50 ppm OTA limits still use the demanded step.
+
+## Run and record
+
+Use Python 3.11 or newer with the dependencies in `verification/requirements.txt`,
+ngspice ≥46, Icarus, and the pinned SG13G2 installation with compiled OSDI
+models. Set `PDK_ROOT` to the parent of `ihp-sg13g2`. From the repository root,
+with the Python environment active and `W` an absolute scratch directory:
+
+```sh
+TB="$PWD/sim/modulator-nominal/testbench"
+python "$TB/benches.py" "$W/staged"
+python "$TB/decks.py" "$W/staged"
+
+python "$TB/run_local.py" "$W/staged" "$W/bench" \
+  clock static settle stop_p25 stop_p31 stop_m25 stop_m31 range_p range_m
+
+# Short sweeps can run in parallel on the fleet.
+mkdir -p "$W/sweep"
+(cd "$W/staged" && klt sim short.request.json -o "$W/sweep/out-short" \
+  --backend batch --wait-for-capacity 600 --report-out "$W/sweep/short.report.json")
+cp "$W/staged/short.request.json" "$W/sweep/short.request.json"
+
+# The continuous 1 kHz simulations need a host without the short-job time limit.
+python "$TB/run_local.py" "$W/staged" "$W/sweep/out-long" sin1k_25 sin1k_50 sin1k_65
+python "$TB/make_record.py" "$W/bench" --sweep "$W/sweep"
 ```
-python3 benches.py $W/bench
-python3 decks.py   $W/sweep
 
-# the three single-point benches, one at a time
-(cd $W/bench && for n in static clock settle; do ngspice -b $n.spice > $n.log 2>&1; done)
+Each local unit runs in a fresh directory. Independent units may run in
+parallel. The same local runner can populate `out-short` with the nine DC
+and 8 kHz decks. For a bench-only record, use
+`python "$TB/make_record.py" "$W/bench" --benches-only`. This records measured
+failures and omits sweep and RTL conclusions. The recorder returns a nonzero
+status when a bound fails.
 
-# the 33 sweep decks go to the batch fleet; do not loop them locally
-cd $W/sweep
-for r in short k25 k50 k65; do
-  klt sim $r.request.json -o out-$r --backend batch --wait-for-capacity 600 \
-    --report-out $r.report.json
-done
-
-python3 <this testbench dir>/make_record.py $W/bench $W/sweep
-```
-
-`bench` decks read `$PDK_ROOT`, which must hold `ihp-sg13g2/`. The settling
-bench takes about 6 minutes and each batch job 13 to 30 minutes.
-
-Replaying only the recorded bits through the RTL needs no PDK:
-
-```
-python3 verification/replay_circuit.py                 # newest record
-python3 verification/replay_circuit.py sim/modulator-nominal/corners/<id>
-```
+The recorder verifies the staged schematic, deck, output digests and PDK
+revision against local run receipts or the batch worker report before publishing
+under `records/` and `corners/`. Replay the most recent full record's circuit
+bits with `python verification/replay_circuit.py`.

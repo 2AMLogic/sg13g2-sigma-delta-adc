@@ -3,9 +3,10 @@
 
     python3 verification/replay_circuit.py [record-dir] [report.json]
 
-Without arguments it replays the newest sim/modulator-nominal/corners/<id>/.
+Without arguments it replays the newest full nominal record (bench-only runs have no circuit bits).
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -17,7 +18,11 @@ CORNERS = HERE.parent / "sim" / "modulator-nominal" / "corners"
 
 
 def main(argv) -> int:
-    record = Path(argv[0]).resolve() if argv else sorted(CORNERS.iterdir())[-1]
+    if argv:
+        record = Path(argv[0]).resolve()
+    else:
+        record = next(path for path in sorted(CORNERS.iterdir(), reverse=True)
+                      if json.loads((path / "provenance.json").read_text()).get("scope") != "benches only")
     env = {"REPLAY_DIR": str(record)}
     if len(argv) > 1:
         env["REPLAY_REPORT"] = str(Path(argv[1]).resolve())

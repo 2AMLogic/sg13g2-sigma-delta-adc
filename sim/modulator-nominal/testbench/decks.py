@@ -7,7 +7,6 @@ Nominal tuple: MOS tt, MIM typical, 27 C, VDDA = VDDD = 1.20 V, 4.096 MHz.
 """
 
 import json
-import math
 import pathlib
 import shutil
 import sys
@@ -29,11 +28,15 @@ for _a in (0.25, 0.50, 0.65):
     CASES[f"dc_p{_t}"] = ("dc", _a, 0.0, 1100 if _a == 0.50 else 400)
     CASES[f"dc_m{_t}"] = ("dc", -_a, 0.0, 1100 if _a == 0.50 else 400)
     CASES[f"sin8k_{_t}"] = ("sin", _a, 8000.0, 648)
-    # One 1 kHz period (4096 clocks) as eight 45-degree segments, each an
-    # independent run from reset: the fleet's one-hour job ceiling does not
-    # fit a single run.  Segment k starts at 90 + 45 k degrees at reset release.
-    for _k in range(8):
-        CASES[f"sin1k_{_t}_s{_k}"] = ("sin", _a, 1000.0, 520)
+    CASES[f"sin1k_{_t}"] = ("sin", _a, 1000.0, 16 + 4096)
+
+FIRST = 16                 # discard reset and initial CMFB transient
+# After the early top-plate switches open, while the bottom plates are still driven.
+# The scorer checks the transmission-gate controls on every held-charge sample.
+HOLD_OFFSET = T / 2 + 6e-9
+GATES = ("p1e", "p1eb", "p1", "p1b", "p2e", "p2eb", "p2", "p2b")
+PLATES = {"input1": ("bi", "t1"), "dac1": ("bd", "t1"),
+          "input2": ("bs", "t2"), "dac2": ("be", "t2")}
 
 PINS = ["s1p", "s1n", "s2p", "s2n", "o1p", "o1n", "o2p", "o2n"]
 NODE = {p: f"v(x.xl.{p})" if p[0] == "s" else f"v(x.{p})" for p in PINS}
@@ -75,8 +78,10 @@ def control(body):
 pre_osdi {PDK}/osdi/psp103.osdi
 pre_osdi {PDK}/osdi/psp103_nqs.osdi
 pre_osdi {PDK}/osdi/r3_cmc.osdi
-set numdgt=8
+set num_threads=1
+set numdgt=12
 {body}
+quit
 .endc
 .end
 """
@@ -88,24 +93,50 @@ def sweep_deck(name):
     if kind == "dc":
         p, n = f"{0.6 + half:.6f}", f"{0.6 - half:.6f}"
     else:
-        # 8 kHz starts at +peak; 1 kHz segment k at 90 + 45 k degrees
-        seg = int(name.rsplit("_s", 1)[1]) if "_s" in name else 0
-        phase = (90 + 45 * seg - 360 * freq * RST_END) % 360
+        phase = (90 - 360 * freq * RST_END) % 360
         p = f"sin(0.6 {half:.6f} {freq:g} 0 0 {phase:.6f})"
         n = f"sin(0.6 {-half:.6f} {freq:g} 0 0 {phase:.6f})"
     tstop = clocks * T
     step = T / 12
     save = " ".join(NODE.values())
-    body = [f"save {save} v(dout) v(vinp) v(vinn) v(x.p1) v(x.p2)",
+    plate_nodes = sorted({f"v(x.xl.{node}{side})" for pair in PLATES.values()
+                          for node in pair for side in "pn"})
+    gates = [f"v(x.{name})" for name in GATES]
+    body = [f"save {save} v(dout) v(vinp) v(vinn) {' '.join(plate_nodes + gates)}",
             f"tran {step:.12e} {tstop:.9e} 0 4n"]
+    body += [f"if time[length(time)-1] < {tstop - 1e-15:.15e}",
+             "echo Incomplete transient", "quit 1", "end"]
     body += ["let d1 = v(x.o1p)-v(x.o1n)", "let d2 = v(x.o2p)-v(x.o2n)"]
     windows = {"start": (0, RST_END + 8 * T), "run": (RST_END + 8 * T, tstop)}
+    measurements = []
     for w, (a, b) in windows.items():
         for key, vec in list(NODE.items()) + [("d1", "d1"), ("d2", "d2")]:
             for fn in ("min", "max"):
-                body.append(f"meas tran {w}_{key}_{fn} {fn} {vec} from={a:.9e} to={b:.9e}")
-    body += ["linearize", "set wr_singlescale", "option numdgt=8",
-             f"wrdata samples.txt {save} v(dout) v(vinp) v(vinn)"]
+                variable = f"{w}_{key}_{fn}"
+                body.append(f"meas tran {variable} {fn} {vec} from={a:.9e} to={b:.9e}")
+                measurements.append(variable)
+    # Batch reports always digest declared output files. Some fleet versions
+    # omit a digest for stdout, so do not take evidence from its transcript.
+    for i, variable in enumerate(measurements):
+        redirect = ">" if i == 0 else ">>"
+        body.append(f"echo {variable} = $&{variable} {redirect} extrema.txt")
+    # Interpolate the adaptive trace onto two once-per-clock grids. The
+    # first stores the actual voltage across each isolated capacitor pair.
+    for name_, (bot, top) in PLATES.items():
+        body.append(f"let {name_} = v(x.xl.{bot}p)-v(x.xl.{bot}n)"
+                    f"-(v(x.xl.{top}p)-v(x.xl.{top}n))")
+    for filename, offset, vectors in (
+        ("held", HOLD_OFFSET, list(PLATES) + gates),
+        ("samples", T, list(NODE.values()) + ["v(dout)", "v(vinp)", "v(vinn)"]),
+    ):
+        body += ["setplot new", f"let time = vector({clocks})*{T:.15e}+{offset:.15e}",
+                 "setscale time", "set wr_singlescale"]
+        names = []
+        for index, vec in enumerate(vectors):
+            col = f"col{index}"
+            body.append(f"let {col} = interpolate(tran1.{vec})")
+            names.append(col)
+        body.append(f"wrdata {filename}.txt {' '.join(names)}")
     return (header(f"{name}: {kind} {amp:+.2f} D")
             + sources(p, n)
             + f"Vclk clk 0 pulse(0 {VDD} {T0:g} 0.2n 0.2n {T / 2 - 0.2e-9:.9e} {T:.12e})\n"
@@ -121,7 +152,7 @@ def request(build, stem, names):
         (build / f"{name}.spice").write_text(sweep_deck(name))
         decks.append({"id": name, "deck": f"{name}.spice",
                       "inputs": ["sd2_modulator.spice"],
-                      "outputs": ["samples.txt"], "timeout_s": 3400})
+                      "outputs": ["samples.txt", "held.txt", "extrema.txt"], "timeout_s": 3400})
     req = {"backend": "batch", "models": {"pdk": "ihp-sg13g2"}, "decks": decks,
            "options": {"threads_per_worker": 1, "max_workers": len(names)},
            "batch": {"capacity_wait_s": 600, "job_timeout_s": 3600}}
@@ -132,8 +163,10 @@ def main(build):
     build.mkdir(parents=True, exist_ok=True)
     shutil.copy(NETLIST, build / NETLIST.name)
     request(build, "short", [n for n in CASES if not n.startswith("sin1k")])
-    for a in ("25", "50", "65"):
-        request(build, f"k{a}", [n for n in CASES if n.startswith(f"sin1k_{a}")])
+    # The continuous 1 ms runs exceed the short-deck fleet wall time.
+    for name in CASES:
+        if name.startswith("sin1k"):
+            (build / f"{name}.spice").write_text(sweep_deck(name))
 
 
 if __name__ == "__main__":

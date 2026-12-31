@@ -60,7 +60,7 @@ def clock(path):
             "p2_high_ns": float(np.mean(widths("p2")) * 1e9),
             "early_fall_lead_p1_ns": early[1] * 1e9,
             "early_fall_lead_p2_ns": early[2] * 1e9,
-            "vdd_current_ma": float(-np.mean(v["ivdd"]) * 1e3),
+            "vdd_current_ma": float(-np.trapezoid(v["ivdd"], t) / (t[-1] - t[0]) * 1e3),
             "gate_on_threshold_v": VTH}
 
 
@@ -74,16 +74,7 @@ def static(path):
     vo, vi = vo[order], vi[order]
     gain = np.gradient(vo) / np.gradient(vi)
 
-    def span(limit):
-        ok = vo[gain >= limit]
-        return float(min(-ok.min(), ok.max()))
-
     out = {"gain_at_zero": float(np.interp(0, vo, gain)),
            "gain_at_0p36v": float(min(np.interp(s * 0.36, vo, gain) for s in (-1, 1))),
            "swept_output_v": float(vo.max())}
-    # 50 ppm finite-gain budget: A >= 1 / (50e-6 * beta)
-    for stage, beta in ((1, 12 / 15.5), (2, 3 / 5.375)):
-        need = 1 / (50e-6 * beta)
-        out[f"stage{stage}_gain_needed"] = need
-        out[f"stage{stage}_linear_range_v"] = span(need)
     return out
