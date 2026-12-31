@@ -5,8 +5,8 @@ and 1.20 V. The first record, `20261230-222418-b615a77`,
 predates the small-step, held-charge and loaded-range checks below. Its analog
 pass table is superseded by the [corrected measurements](records/20261231-001853-711e54b.md).
 Subsequent [tight settling and startup diagnostics](records/20261231-022429-6e84a92.md)
-led to the [current complementary-reset schematic](records/20261231-023109-6b72203.md).
-The current exploratory range and reversal results need tighter confirmation and the complete sweep campaign. The first record's two circuit bitstreams remain available for RTL replay, but predate the current netlist.
+led to the [complementary-reset schematic](records/20261231-023109-6b72203.md).
+Those exploratory range and reversal results need tighter confirmation and the complete sweep campaign. The first record's two circuit bitstreams remain available for RTL replay, but predate the current netlist.
 The [1 MHz forced-settling bench](records/20261231-033912-58c28ec.md) is a slow-clock diagnostic and does not demonstrate the bounds at 4.096 MHz.
 The [clock startup record](records/20261231-055255-69a2a61.md) reproduces the
 4.096 MHz non-overlap measurement with the input applied during reset.
@@ -14,8 +14,8 @@ The [clock startup record](records/20261231-055255-69a2a61.md) reproduces the
 | Bench | Measurement |
 |---|---|
 | `clock` | Non-overlap at the driven switch gates and time-integrated VDD current. The inputs start at 0.60 V and ramp to 0.65/0.55 V at 20–21 ns, during reset. |
-| `settle` | 1 MHz diagnostic of full-step acquisition and forced large-signal transfers with a 400 ns reference in the same phase, with the physical comparator loading stage two |
-| `stop_{p,m}{25,31}` | Full modulator with its physical latch and ±0.65 D DC input. Only the final phase 2 is extended, on the indicated zero-based clock |
+| `settle_{16..25}_p{1,2}` | Twenty independent 4.096 MHz histories. Each retains the comparator load and extends the indicated final phase for the 400 ns reference. |
+| `stop_{p,m}{25,31}`, `stop_sin1k_65_82` | Closed-loop ±0.65 D DC and +0.65 D peak sine histories. Only the final phase two is extended, on the indicated zero-based clock. |
 | `range_{p,m}` | Monotonic walk from reset with ±0.65 D input, opposite DAC polarity, both stages loaded, switched CMFB and the physical comparator on stage two |
 | `static`, `static2` | Diagnostic DC gain of each amplifier with continuous common-mode feedback |
 | `dc_*`, `sin8k_*`, `sin1k_*` | Closed-loop DC and sine trajectories at 0.25, 0.50 and 0.65 D, with pin extrema through startup and operation |
@@ -31,13 +31,13 @@ Acquisition has two scores. The tail compares each capacitor at 110 and 400 ns.
 The source score compares the phase-one capacitor at 110 ns with the commanded
 input, the selected reference, or the loaded stage-one output, so a missing or
 attenuated charge cannot set its own reference. Sweeps apply the same source
-comparison to the held charges; a sine input may take any value the source has
-between the source clock's fall and the held read.
-The 10 ppm bound applies to the sweep score too, and it is not yet met:
-48-clock exploratory prefixes of `dc_p65` and `sin8k_65` (4.096 MHz, sweep
-tolerance `reltol=1e-3`) read up to 38 ppm on the input and reference
-capacitors and 122 ppm on the stage-two sampling capacitor. A tight-tolerance
-rerun did not finish, so solver error and circuit residual are not separated.
+comparison to every scored held charge. The sweep reads the loaded stage-one
+output 0.25 ns after the falling source edge and verifies that both top-plate
+transistors are still driven on. At +0.65 ns it verifies both are off. For
+a sine the reference spans the commanded input during that opening interval.
+At +4.5 ns it reads all four capacitor voltages and the eight phase controls,
+before the bottom plates disconnect. The [paired baseline prefixes](records/20261231-074730-72306ed.md)
+quantify the original shared-plate error at two tolerances.
 
 The clock bench interpolates each gate's threshold crossings. It merges the
 NMOS and PMOS conduction intervals of each switch and reports the time that the
@@ -61,6 +61,10 @@ selected reference. The output and latch bit
 are read at the end of the same phase 2. The first 16 clocks are excluded from
 transfer scoring. Each 1 kHz deck runs continuously for another 4,096 clocks.
 
+The closed-loop stimulus starts at 0.600 V common mode and reaches the
+commanded differential waveform during the 20–21 ns input ramp. The initial
+condition selects a valid state of the precharged comparator's SR latch
+(`dout=1`, `doutb=0`). ngspice releases it before the first clock edge.
 The range walk applies its input and forced DAC polarity during reset, from
 the same initial operating point for both polarities. The reset-only transistor
 CM servos (PMOS input for the internal target and NMOS input for the output) establish the control voltages before the SC loop takes over. The forced settling bench
@@ -81,8 +85,8 @@ within 1% of the sweep value. A missing stop leaves that stage incomplete.
 The recorder reads each verified deck's source frequency into `bench_fclk_hz`
 in `provenance.json`. DC gain sweeps have a null frequency. The 4.096 MHz
 bounds use measurements at that frequency, including nominal stopped transfers.
-The forced-step table reports the 1 MHz acquisition and OTA measurements as
-diagnostics. A nominal excess fails its bound even if other required transfers
+The forced-step table reports the clock read from the forced decks.
+Historical 1 MHz measurements are diagnostic. A nominal excess fails its bound even if other required transfers
 are still missing.
 
 ## Run and record
@@ -90,7 +94,7 @@ are still missing.
 Use Python 3.11 or newer with the dependencies in `verification/requirements.txt`,
 ngspice ≥46, Icarus, and the pinned SG13G2 installation with compiled OSDI
 models. Set `PDK_ROOT` to the parent of `ihp-sg13g2`. From the repository root,
-with the Python environment active and `W` an absolute scratch directory:
+with Bash, the Python environment active and `W` an absolute scratch directory:
 
 ```sh
 TB="$PWD/sim/modulator-nominal/testbench"
@@ -98,7 +102,7 @@ python "$TB/benches.py" "$W/staged"
 python "$TB/decks.py" "$W/staged"
 
 python "$TB/run_local.py" "$W/staged" "$W/bench" \
-  clock static static2 settle stop_p25 stop_p31 stop_m25 stop_m31 range_p range_m
+  clock static static2 settle_{16..25}_p{1,2} stop_{p,m}{25,31} stop_sin1k_65_82 range_{p,m}
 
 # Short sweeps can run in parallel on the fleet.
 mkdir -p "$W/sweep"
@@ -108,7 +112,13 @@ cp "$W/staged/short.request.json" "$W/sweep/short.request.json"
 
 # The continuous 1 kHz simulations need a host without the short-job time limit.
 python "$TB/run_local.py" "$W/staged" "$W/sweep/out-long" sin1k_25 sin1k_50 sin1k_65
-python "$TB/make_record.py" "$W/bench" --sweep "$W/sweep"
+# Compare the same 48-clock acquisition prefixes at two solver precisions.
+python "$TB/check_prefixes.py" stage "$W"
+for mode in prefix tight; do
+  python "$TB/run_local.py" "$W/$mode/staged" "$W/$mode/out" dc_p65 sin8k_65
+done
+python "$TB/check_prefixes.py" compare "$W"
+python "$TB/make_record.py" "$W/bench" --sweep "$W/sweep" --prefixes "$W"
 ```
 
 Each local unit runs in a fresh directory. Independent units may run in
@@ -116,8 +126,14 @@ parallel. The same local runner can populate `out-short` with the nine DC
 and 8 kHz decks. For a bench-only record, use
 `python "$TB/make_record.py" "$W/bench" --benches-only`. This records measured
 failures and names unfinished stopped-clock or range benches. It requires the
-clock, static and forced-step benches. A failed bound or unfinished bench gives
-a nonzero exit status.
+clock, static and forced-step benches. Use `--partial-sweep "$W/sweep"`
+to record completed canonical sweeps once both 1,100-clock RTL inputs and
+all the fixed benches are available. Missing cases remain incomplete and the
+command exits nonzero. The full recorder also requires paired acquisition
+prefixes. It checks each scored source error at tight precision plus its
+change from the sweep settings, in ppm of the smaller measured full step,
+and reports differing latch decisions. Both the scored decisions and the
+previous decision must match for a paired comparison.
 
 The recorder verifies the staged schematic, deck, output digests, PDK
 revision and ngspice version against local run receipts or the batch worker report before publishing

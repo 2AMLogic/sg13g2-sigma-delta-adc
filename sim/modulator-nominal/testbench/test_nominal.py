@@ -17,6 +17,7 @@ import analyze_benches
 import analyze_settle
 import analyze_sweeps
 import benches
+import check_prefixes
 import decks
 import evidence
 import loaded
@@ -35,6 +36,45 @@ class NominalEvidence(unittest.TestCase):
         worst = analyze_settle.worst(rows, "step", "error")
         self.assertEqual((worst["clock"], worst["steps_counted"]), (25, 2))
         self.assertAlmostEqual(worst["ppm"], 29.77, places=2)
+
+    def test_precision_check_tracks_signed_errors_and_latch_history(self):
+        y = np.ones(check_prefixes.COUNT, dtype=int)
+        steps = dict.fromkeys(decks.PLATES, 1.0)
+        errors = {cap: np.array([8e-6, 0.0]) for cap in steps}
+        coarse = (y, errors, steps)
+        self.assertTrue(check_prefixes.paired_result(coarse, coarse)["passed"])
+        tight = (y, dict(errors, dac2=-errors["dac2"]), steps)
+        result = check_prefixes.paired_result(coarse, tight)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["capacitors"]["dac2"]["tight_plus_change_ppm"], 24.)
+        other = y.copy()
+        other[decks.FIRST - 1] = -1
+        self.assertFalse(check_prefixes.paired_result(coarse, (other, errors, steps))["passed"])
+
+    def test_partial_sweeps_require_both_replay_inputs(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bench, sweep = root/"bench", root/"sweep"
+            names = (*evidence.BENCH_DECKS, *benches.FORCED, *loaded.REQUIRED_STOPS, *loaded.RANGES)
+            for name in (*names, "dc_p50", "dc_m50"):
+                unit = (sweep/"out-short" if name in decks.CASES else bench)/name
+                unit.mkdir(parents=True)
+                shutil.copyfile(decks.NETLIST, unit/decks.NETLIST.name)
+                spice = unit/f"{name}.spice"
+                spice.write_text(evidence.expected_deck(name))
+                outputs = [*(decks.SWEEP_FILES if name in decks.CASES else [f"{name}.txt"]), "stdout.bin"]
+                for filename in outputs:
+                    (unit/filename).write_bytes(b"fixture")
+                receipt = dict(engine_version="ngspice-47 : simulation", pdk_variant="ihp-sg13g2",
+                               pdk_version=evidence.load_pins()["pdk_version"],
+                               input_sha256={f: sha(unit/f) for f in (spice.name, decks.NETLIST.name)},
+                               output_sha256={f: sha(unit/f) for f in outputs})
+                (unit/"run.json").write_text(json.dumps(receipt))
+            _, _, info = evidence.verify_runs(bench, sweep, partial_sweep=True)
+            self.assertEqual(set(info["unmeasured_benches"]), set(decks.CASES) - {"dc_p50", "dc_m50"})
+            (sweep/"out-short/dc_m50/run.json").unlink()
+            with self.assertRaises(FileNotFoundError):
+                evidence.verify_runs(bench, sweep, partial_sweep=True)
 
     def test_finite_gain_includes_plate_charge_from_previous_state(self):
         # Constant OTA error: integrating capacitor charge error cancels,
@@ -76,14 +116,46 @@ class NominalEvidence(unittest.TestCase):
         self.assertEqual(set(failed) - set(baseline),
                          {"Stage 1 loaded charge transfer and overload (including startup)"})
 
+    def test_forced_references_branch_only_after_nominal_evaluation(self):
+        seq = [(1, -1)] * benches.NRST + benches.SEQ
+        for name, (k, phase) in benches.FORCED.items():
+            with self.subTest(name=name):
+                deck = benches.settle_deck(name)
+                cards = {line.split()[0]: line for line in deck.splitlines() if line.startswith("V")}
+
+                def pwl(source, t):
+                    values = cards[source].split("pwl(")[1].removesuffix(")")
+                    times, levels = np.fromstring(values, sep=" ").reshape(-1, 2).T
+                    return np.interp(t, times, levels)
+
+                pulse = cards["Vclk"].split("pulse(")[1].removesuffix(")").split()
+                self.assertEqual(float(pulse[6]), decks.T)
+                self.assertEqual(int(pulse[7]), k if phase == 1 else k + 1)
+                source_rise = k*decks.T + decks.T0
+                if phase == 1:
+                    self.assertEqual(pwl("Vhold", source_rise - 1e-12), 0)
+                    self.assertEqual(pwl("Vhold", source_rise + 0.21e-9), decks.VDD)
+                else:
+                    self.assertEqual(cards["Vhold"].split()[-1], "0")
+                # A phase-two stop must still encounter any next input edge
+                # scheduled inside its normal 110 ns evaluation window.
+                for i in range(k+1):
+                    at = i*decks.T + decks.T0 + 90e-9
+                    self.assertAlmostEqual(pwl("Vip", at)-pwl("Vin", at), seq[i][0]*benches.VPK)
+                    self.assertEqual(pwl("Vy", at), decks.VDD if seq[i][1] > 0 else 0)
+                ref = source_rise + (phase-1)*decks.T/2 + loaded.T_REF
+                stimulus = seq[min(k+phase-1, len(seq)-1)][0]*benches.VPK
+                self.assertAlmostEqual(pwl("Vip", ref)-pwl("Vin", ref), stimulus)
+                self.assertEqual(pwl("Vy", ref), decks.VDD if seq[k][1] > 0 else 0)
+
     def test_clock_recorded_for_each_verified_deck(self):
         with TemporaryDirectory() as tmp:
-            for name in (*evidence.BENCH_DECKS, *loaded.STOPS, *loaded.RANGES, *decks.CASES,
+            for name in (*benches.FORCED, *evidence.BENCH_DECKS, *loaded.STOPS, *loaded.RANGES, *decks.CASES,
                          "stop_sin1k_65_82"):
                 with self.subTest(name=name):
                     deck = Path(tmp)/f"{name}.spice"
                     deck.write_text(evidence.expected_deck(name))
-                    expected = {"settle": 1e6, "static": None, "static2": None}
+                    expected = {"static": None, "static2": None}
                     self.assertEqual(evidence.clock_hz(deck), expected.get(name, decks.FCLK))
 
     def test_nominal_grades_exclude_the_archived_slow_clock_measurements(self):
@@ -128,7 +200,7 @@ class NominalEvidence(unittest.TestCase):
                  for case, (sign, clock) in loaded.STOPS.items() for stage in (1, 2)]
         sine = dict(limiting, case="stop_sin1k_65_82", stage=2, phase=2, dac_reversal=False,
                     vin_sign=1, res_v=1e-10, gainerr_v=2e-9)
-        stops.append(sine)
+        stops.extend([sine, dict(sine, stage=1, step_v=-.026)])
         clocks = dict.fromkeys(["settle", *sweeps, *(r["case"] for r in stops)], decks.FCLK)
 
         def grades():
@@ -174,6 +246,10 @@ class NominalEvidence(unittest.TestCase):
             # The two held DAC charges include the selected reference.
             # 0.5 * 0.15 + (-D)/8 is a zero demanded stage-two step.
             np.savetxt(unit/"samples.txt", np.column_stack([(k+1)*decks.T, *voltages.values()]))
+            np.savetxt(unit/"sources.txt", np.column_stack([k*decks.T + decks.SOURCE_OFFSET,
+                       np.linspace(.1, .2, count), np.full(count, decks.VDD), np.zeros(count)]))
+            np.savetxt(unit/"release.txt", np.column_stack([k*decks.T + decks.APERTURE_END,
+                        np.zeros(count), np.full(count, decks.VDD)]))
             for gate in decks.GATES:
                 high = gate in ("p1", "p1eb", "p2eb", "p2b")
                 caps[gate] = np.full(count, decks.VDD if high else 0.)
@@ -186,7 +262,12 @@ class NominalEvidence(unittest.TestCase):
             result, _ = analyze_sweeps.case(unit)
             for stage in (1, 2):
                 self.assertLess(result[f"int{stage}_resid_max_uv"], 1e-7)
-            self.assertEqual(result["int2_smallest_all"]["clock"], decks.FIRST)
+            self.assertNotIn("int2_smallest_all", result)
+            caps["input2"][-1] += 2e-6
+            write_held()
+            result, _ = analyze_sweeps.case(unit)
+            self.assertEqual(result["int2_smallest_all"]["clock"], count - 1)
+            self.assertAlmostEqual(result["int2_smallest_all"]["step_v"], 1e-6)
             self.assertEqual(decks.dac_target(1, 1), 0.)
             self.assertEqual(decks.dac_target(2, -1), 0.)
             caps["p1eb"][-1] = .2
@@ -266,7 +347,7 @@ class NominalEvidence(unittest.TestCase):
 
     def test_forced_bench_keeps_the_comparator_load(self):
         self.assertIn("XCMP o2p o2n p1 ibcmp latch latchb vdd 0 comparator",
-                      benches.settle_deck())
+                      benches.settle_deck("settle_18_p1"))
 
     def test_stopped_sine_preserves_source_phase_and_clock_history(self):
         name = "stop_sin1k_65_82"
@@ -359,8 +440,8 @@ class NominalEvidence(unittest.TestCase):
         for name in ("dc_p65", "sin8k_65"):
             good = {"input1": np.zeros(80), "input2": np.zeros(80),
                     "dac1": np.zeros(80), "dac2": np.zeros(80)}
-            good["input1"][k] = analyze_sweeps.source_input(name, k*decks.T + decks.HOLD_OFFSET)
-            good["input2"][k] = x1[k-1]
+            good["input1"][k] = analyze_sweeps.source_input(name, k*decks.T + decks.SOURCE_OFFSET)
+            good["input2"][k] = x1[k]
             good["dac1"][k] = good["dac2"][k] = -y*decks.D
             full_y = np.zeros(80, int)
             full_y[k] = y
@@ -504,12 +585,12 @@ class NominalEvidence(unittest.TestCase):
             root = Path(tmp)
             (root/"corners").mkdir()
             (root/"records").mkdir()
-            names = (*evidence.BENCH_DECKS, *loaded.RANGES, "dc_p50", "dc_m50")
+            names = (*benches.FORCED, *evidence.BENCH_DECKS, *loaded.RANGES, "dc_p50", "dc_m50")
             units = {n: root/"input"/n for n in names}
             for name, unit in units.items():
                 unit.mkdir(parents=True)
-                outputs = ("samples", "held", "extrema") if name in decks.CASES else (name,)
-                for file in (f"{name}.spice", "stdout.bin", *(f"{f}.txt" for f in outputs)):
+                outputs = decks.SWEEP_FILES if name in decks.CASES else [f"{name}.txt"]
+                for file in (f"{name}.spice", "stdout.bin", *outputs):
                     (unit/file).write_text(f"fixture {name} {file}\n")
             run_info = dict(netlist_sha256=sha(decks.NETLIST), unmeasured_benches=[])
             with (patch.object(make_record, "EXP", root),

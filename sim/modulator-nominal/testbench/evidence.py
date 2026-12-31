@@ -10,11 +10,13 @@ import loaded
 from run_local import require_ngspice, sha
 from harness.toolchain import load_pins
 
-BENCH_DECKS = {"settle": benches.settle_deck, "clock": benches.clock_deck,
+BENCH_DECKS = {"clock": benches.clock_deck,
                "static": benches.static_deck, "static2": lambda: benches.static_deck(2)}
 
 
 def expected_deck(name):
+    if name in benches.FORCED:
+        return benches.settle_deck(name)
     if name in BENCH_DECKS:
         return BENCH_DECKS[name]()
     if name.startswith("stop_") or name in loaded.RANGES:
@@ -26,7 +28,7 @@ def clock_hz(deck):
     """Read the source period in seconds from a verified generated transient deck."""
     if deck.stem in ("static", "static2"):
         return None  # DC sweep
-    pulse = re.search(r"^Vclk clk 0 pulse\(([^)]*)\)$", deck.read_text(), re.MULTILINE)
+    pulse = re.search(r"^Vclk clk (?:0|hold) pulse\(([^)]*)\)$", deck.read_text(), re.MULTILINE)
     if pulse is None:
         raise ValueError(f"{deck}: missing generated source clock")
     return 1 / float(pulse[1].split()[6])
@@ -37,14 +39,15 @@ def verify_hash(path, expected):
         raise ValueError(f"{path}: does not match run-time digest")
 
 
-def verify_unit(unit, netlist, receipt, *, ngspice_min, batch=False):
+def verify_unit(unit, netlist, receipt, *, ngspice_min, batch=False, deck_text=None):
     name = unit.name
     try:
         require_ngspice(receipt.get("engine_version"), ngspice_min, batch=batch)
     except ValueError as exc:
         raise ValueError(f"{name}: {exc}") from exc
     deck = unit / f"{name}.spice"
-    expected_hash = hashlib.sha256(expected_deck(name).encode()).hexdigest()
+    generated = expected_deck(name) if deck_text is None else deck_text
+    expected_hash = hashlib.sha256(generated.encode()).hexdigest()
     verify_hash(deck, expected_hash)
     inputs = receipt["input_sha256"]
     if inputs.get(d.NETLIST.name) != netlist:
@@ -58,27 +61,27 @@ def verify_unit(unit, netlist, receipt, *, ngspice_min, batch=False):
         verify_hash(unit / d.NETLIST.name, netlist)
         verify_hash(deck, inputs[deck.name])
         verify_hash(unit / "stdout.bin", receipt["output_sha256"]["stdout.bin"])
-    outputs = ["samples.txt", "held.txt", "extrema.txt"] if name in d.CASES else [f"{name}.txt"]
+    outputs = d.SWEEP_FILES if name in d.CASES else [f"{name}.txt"]
     for f in outputs:
         verify_hash(unit / f, receipt["output_sha256"][f])
 
 
-def verify_runs(bench, sweep=None):
+def verify_runs(bench, sweep=None, *, partial_sweep=False):
     pins = load_pins()
     additional_stops = sorted(
         p.name for p in bench.glob("stop_*")
-        if p.name not in loaded.STOPS and (p/"run.json").is_file())
-    names = [*BENCH_DECKS, *loaded.STOPS, *loaded.RANGES, *additional_stops]
+        if p.name not in loaded.REQUIRED_STOPS and (p/"run.json").is_file())
+    names = [*BENCH_DECKS, *benches.FORCED, *loaded.REQUIRED_STOPS, *loaded.RANGES, *additional_stops]
     units = {name: bench/name for name in names}
     missing = []
     if sweep is None:
         # A diagnostic record can preserve completed observations as the rest
         # of a long campaign runs. The full record always requires every unit.
-        missing = [name for name in (*loaded.STOPS, *loaded.RANGES)
+        missing = [name for name in (*loaded.REQUIRED_STOPS, *loaded.RANGES)
                    if not (units[name]/"run.json").is_file()]
         for name in missing:
             del units[name]
-    reference = units["settle"] / d.NETLIST.name
+    reference = units["clock"] / d.NETLIST.name
     netlist = sha(reference)
     verify_hash(d.NETLIST, netlist)
     job = None
@@ -101,6 +104,13 @@ def verify_runs(bench, sweep=None):
                 raise ValueError("short: unexpected worker PDK")
             versions.add(pdk["install"]["version"])
             job = remote["job_id"]
+    if partial_sweep:
+        # Preserve completed canonical decks from a longer campaign. Require
+        # both RTL inputs, all analog benches, and every claimed unit's receipts.
+        for name in d.CASES.keys() - {"dc_p50", "dc_m50"}:
+            if name not in batch_units and not (units[name] / "run.json").exists():
+                missing.append(name)
+                del units[name]
     bench_clocks = {}
     for name, unit in units.items():
         batch = name in batch_units
@@ -119,4 +129,4 @@ def verify_runs(bench, sweep=None):
         raise ValueError(f"Inconsistent or unpinned simulator PDK revisions: {versions}")
     return units, reference, {"netlist_sha256": netlist, "pdk_variant": "ihp-sg13g2",
                               "pdk_version": versions.pop(), "simulators": sorted(engines),
-                              "batch_job": job, "bench_fclk_hz": bench_clocks, "unmeasured_benches": missing}
+                              "batch_job": job, "bench_fclk_hz": bench_clocks, "unmeasured_benches": sorted(missing)}

@@ -7,6 +7,19 @@
 XN a on b vss sg13_lv_nmos w=10u l=0.13u ng=2
 XP a onb b vdd sg13_lv_pmos w=30u l=0.13u ng=6
 .ends
+* Signal-path acquisition gates. The bottom switch balances conductance over Vin.
+.subckt tg_input a b on onb vdd vss
+XN a on b vss sg13_lv_nmos w=30u l=0.13u ng=6
+XP a onb b vdd sg13_lv_pmos w=80u l=0.13u ng=16
+.ends
+.subckt tg_track a b on onb vdd vss
+XN a on b vss sg13_lv_nmos w=30u l=0.13u ng=6
+XP a onb b vdd sg13_lv_pmos w=90u l=0.13u ng=18
+.ends
+.subckt tg_sample a b on onb vdd vss
+XN a on b vss sg13_lv_nmos w=4u l=0.13u ng=2
+XP a onb b vdd sg13_lv_pmos w=12u l=0.13u ng=4
+.ends
 .subckt tg_small a b on onb vdd vss
 XN a on b vss sg13_lv_nmos w=1u l=0.13u
 XP a onb b vdd sg13_lv_pmos w=2u l=0.13u
@@ -21,17 +34,17 @@ XPB y b vdd vdd sg13_lv_pmos w=4u l=0.13u ng=2
 XNA y a n vss sg13_lv_nmos w=4u l=0.13u ng=2
 XNB n b vss vss sg13_lv_nmos w=4u l=0.13u ng=2
 .ends
-.subckt dinv a y vdd vss
-XP y a vdd vdd sg13_lv_pmos w=1u l=0.5u
-XN y a vss vss sg13_lv_nmos w=0.5u l=0.5u
+.subckt dinv a y vdd vss len=0.5u
+XP y a vdd vdd sg13_lv_pmos w=1u l='len'
+XN y a vss vss sg13_lv_nmos w=0.5u l='len'
 .ends
-.subckt delay a y vdd vss
-X1 a n1 vdd vss dinv
-X2 n1 n2 vdd vss dinv
-X3 n2 n3 vdd vss dinv
-X4 n3 n4 vdd vss dinv
-X5 n4 n5 vdd vss dinv
-X6 n5 y vdd vss dinv
+.subckt delay a y vdd vss len=0.5u
+X1 a n1 vdd vss dinv len='len'
+X2 n1 n2 vdd vss dinv len='len'
+X3 n2 n3 vdd vss dinv len='len'
+X4 n3 n4 vdd vss dinv len='len'
+X5 n4 n5 vdd vss dinv len='len'
+X6 n5 y vdd vss dinv len='len'
 .ends
 * driver pair: on follows a, onb is its complement
 .subckt drv a on onb vdd vss
@@ -43,10 +56,10 @@ X3 on onb vdd vss inv k=4
 * ---- two-phase non-overlapping clock ------------------------------------
 * pNe falls first (top-plate switches, bottom-plate sampling); pN falls one
 * delay later and, through a second delay, releases the opposite phase.
-.subckt phase en other_off e eb p pb off vdd vss
+.subckt phase en other_off e eb p pb off vdd vss lead=0.5u
 XNA en other_off qn vdd vss nand2
 XI qn q vdd vss inv
-XDE q qd vdd vss delay
+XDE q qd vdd vss delay len='lead'
 * p = q OR qd
 XI1 q qb vdd vss inv
 XI2 qd qdb vdd vss inv
@@ -59,7 +72,7 @@ XDF pn off vdd vss delay
 .subckt clkgen clk p1e p1eb p1 p1b p2e p2eb p2 p2b vdd vss
 XI clk nclk vdd vss inv
 XI2 nclk bclk vdd vss inv
-XPH1 bclk off2 p1e p1eb p1 p1b off1 vdd vss phase
+XPH1 bclk off2 p1e p1eb p1 p1b off1 vdd vss phase lead=1.3u
 XPH2 nclk off1 p2e p2eb p2 p2b off2 vdd vss phase
 .ends
 
@@ -218,14 +231,16 @@ XA1 s1p s1n o1p o1n vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b rstd rstb vdd vss 
 XA2 s2p s2n o2p o2n vcm vbn vbp vref1 vbpc vbnc p1 p1b p2 p2b rstd rstb vdd vss amp2
 * -- side p: stage 1
 XCINp t1p bip cap_cmim w=15.81u l=15.81u m=4
-XCD1p t1p bdp cap_cmim w=15.81u l=15.81u m=4
-XSI1p bip vinp p1 p1b vdd vss tg_sw
+XCD1p td1p bdp cap_cmim w=15.81u l=15.81u m=4
+XSI1p bip vinp p1 p1b vdd vss tg_input
 XSI2p bip vcm p2 p2b vdd vss tg_sw
 XSD1p bdp vcm p2 p2b vdd vss tg_sw
 XSDHp bdp vrefp hi1 hib1 vdd vss tg_sw
 XSDLp bdp vrefn lo1 lob1 vdd vss tg_sw
-XST1p t1p vcm p1e p1eb vdd vss tg_sw
+XST1p t1p vcm p1e p1eb vdd vss tg_track
 XST2p t1p s1n p2e p2eb vdd vss tg_sw
+XSTD1p td1p vcm p1e p1eb vdd vss tg_sample
+XSTD2p td1p s1n p2e p2eb vdd vss tg_sw
 XCI1p s1n o1p cap_cmim w=15.81u l=15.81u m=32
 XSR1p s1n o1p rstd rstb vdd vss tg_sw
 * -- side p: stage 2
@@ -236,20 +251,22 @@ XSS2p bsp vcm p2 p2b vdd vss tg_sw
 XSE1p bep vcm p2 p2b vdd vss tg_sw
 XSEHp bep vrefp hi1 hib1 vdd vss tg_sw
 XSELp bep vrefn lo1 lob1 vdd vss tg_sw
-XST3p t2p vcm p1e p1eb vdd vss tg_sw
+XST3p t2p vcm p1e p1eb vdd vss tg_sample
 XST4p t2p s2n p2e p2eb vdd vss tg_sw
 XCI2p s2n o2p cap_cmim w=15.81u l=15.81u m=8
 XSR2p s2n o2p rstd rstb vdd vss tg_sw
 * -- side n: stage 1
 XCINn t1n bin cap_cmim w=15.81u l=15.81u m=4
-XCD1n t1n bdn cap_cmim w=15.81u l=15.81u m=4
-XSI1n bin vinn p1 p1b vdd vss tg_sw
+XCD1n td1n bdn cap_cmim w=15.81u l=15.81u m=4
+XSI1n bin vinn p1 p1b vdd vss tg_input
 XSI2n bin vcm p2 p2b vdd vss tg_sw
 XSD1n bdn vcm p2 p2b vdd vss tg_sw
 XSDHn bdn vrefn hi1 hib1 vdd vss tg_sw
 XSDLn bdn vrefp lo1 lob1 vdd vss tg_sw
-XST1n t1n vcm p1e p1eb vdd vss tg_sw
+XST1n t1n vcm p1e p1eb vdd vss tg_track
 XST2n t1n s1p p2e p2eb vdd vss tg_sw
+XSTD1n td1n vcm p1e p1eb vdd vss tg_sample
+XSTD2n td1n s1p p2e p2eb vdd vss tg_sw
 XCI1n s1p o1n cap_cmim w=15.81u l=15.81u m=32
 XSR1n s1p o1n rstd rstb vdd vss tg_sw
 * -- side n: stage 2
@@ -260,7 +277,7 @@ XSS2n bsn vcm p2 p2b vdd vss tg_sw
 XSE1n ben vcm p2 p2b vdd vss tg_sw
 XSEHn ben vrefn hi1 hib1 vdd vss tg_sw
 XSELn ben vrefp lo1 lob1 vdd vss tg_sw
-XST3n t2n vcm p1e p1eb vdd vss tg_sw
+XST3n t2n vcm p1e p1eb vdd vss tg_sample
 XST4n t2n s2p p2e p2eb vdd vss tg_sw
 XCI2n s2p o2n cap_cmim w=15.81u l=15.81u m=8
 XSR2n s2p o2n rstd rstb vdd vss tg_sw

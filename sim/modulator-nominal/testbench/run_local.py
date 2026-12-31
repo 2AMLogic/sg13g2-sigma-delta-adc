@@ -64,7 +64,7 @@ def run(staged, root, name):
                                 stdout=log, stderr=subprocess.STDOUT)
     result.check_returncode()
     validate_log(unit / "stdout.bin")
-    outputs = ["samples.txt", "held.txt", "extrema.txt"] if name in d.CASES else [f"{name}.txt"]
+    outputs = d.SWEEP_FILES if name in d.CASES else [f"{name}.txt"]
     for filename in outputs:
         if not (unit / filename).stat().st_size:
             raise ValueError(f"{unit}: empty {filename}")

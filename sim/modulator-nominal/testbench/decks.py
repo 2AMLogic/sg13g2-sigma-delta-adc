@@ -36,9 +36,19 @@ for _a in (0.25, 0.50, 0.65):
 FIRST = 16                 # discard reset and initial CMFB transient
 # After the early top-plate switches open, while the bottom plates are still driven.
 # The scorer checks the transmission-gate controls on every held-charge sample.
-HOLD_OFFSET = T / 2 + 6e-9
+HOLD_OFFSET = T / 2 + T0 + 4.5e-9
+SOURCE_OFFSET = T / 2 + T0 + 0.25e-9  # top-plate gate pair still fully driven
+APERTURE_END = T / 2 + T0 + 0.65e-9  # both devices off
+SWEEP_FILES = ["samples.txt", "held.txt", "sources.txt", "release.txt", "extrema.txt"]
 GATES = ("p1e", "p1eb", "p1", "p1b", "p2e", "p2eb", "p2", "p2b")
-PLATES = {"input1": ("bi", "t1"), "dac1": ("bd", "t1"),
+HELD_HIGH = {"p1", "p1eb", "p2eb", "p2b"}
+
+
+def valid_hold_gate(gate, voltage):
+    return voltage >= VDD - 0.35 if gate in HELD_HIGH else voltage <= 0.35
+
+
+PLATES = {"input1": ("bi", "t1"), "dac1": ("bd", "td1"),
           "input2": ("bs", "t2"), "dac2": ("be", "t2")}
 
 PINS = ["s1p", "s1n", "s2p", "s2n", "o1p", "o1n", "o2p", "o2n"]
@@ -55,13 +65,20 @@ def dac_target(stage, y):
     return y * D if DAC_PHASES[stage - 1] == 2 else 0.0
 
 
-def reset_nodeset(loop, output):
+def reset_nodeset(loop, output, latch="dout"):
     """OP solver hints for the reset common-mode servo, not imposed voltages."""
     nodes = [f"v({loop}s{s}{q})=0.6 v({output}o{s}{q})=0.6"
              for s in (1, 2) for q in "pn"]
     nodes += [f"v({loop}xa{s}.x1{q})=0.756" for s in (1, 2) for q in "pn"]
     nodes += [f"v({loop}xa{s}.c{n})=0.35" for s in (1, 2) for n in (1, 2)]
-    return ".nodeset " + " ".join(nodes) + "\n"
+    # At CLK=0, phase two conducts and the SR latch can retain either bit.
+    # Start Newton in one valid digital state, clear of the symmetric SR saddle.
+    nodes += [f"v({output}p1)=0 v({output}p2)=1.2",
+              f"v({output}p1e)=0 v({output}p2e)=1.2"]
+    # The precharged comparator leaves its cross-coupled SR latch in hold.
+    # Choose one stable rail state for the transient operating point. ngspice
+    # releases this initial condition before the first clock, during reset.
+    return ".nodeset " + " ".join(nodes) + f"\n.ic v({latch})=1.2 v({latch}b)=0\n"
 
 
 def complete_transient(tstop):
@@ -70,8 +87,18 @@ def complete_transient(tstop):
             "echo Incomplete transient", "quit 1", "end"]
 
 
-def sources(vdiff_expr_p, vdiff_expr_n):
+def sources(vdiff_expr_p, vdiff_expr_n, *, ramp_during_reset=False):
     """Rails, loaded references, input, clock and reset (bench assumptions)."""
+    p, n = "ip0", "in0"
+    ramp = ""
+    if ramp_during_reset:
+        # Solve the reset operating point at common mode for both polarities.
+        # The ramp is exactly unity throughout scored acquisition and transfer.
+        ramp = """Vramp ramp 0 pwl(0 0 20n 0 21n 1)
+Bip ipdrv 0 v=0.6+v(ramp)*(v(ip0)-0.6)
+Bin indrv 0 v=0.6+v(ramp)*(v(in0)-0.6)
+"""
+        p, n = "ipdrv", "indrv"
     return f"""Vdd vdd 0 {VDD}
 * references and common mode: ideal source, 100 ohm, 100 pF at the macro
 Vrp rp0 0 0.9
@@ -85,9 +112,9 @@ Rcm cm0 vcm 100
 Ccm vcm 0 100p
 * inputs: 100 ohm source each side
 Vip ip0 0 {vdiff_expr_p}
-Rip ip0 vinp 100
 Vin in0 0 {vdiff_expr_n}
-Rin in0 vinn 100
+{ramp}Rip {p} vinp 100
+Rin {n} vinn 100
 """
 
 
@@ -125,7 +152,7 @@ def stimulus(name):
             f"sin(0.6 {-half:.6f} {freq:g} 0 0 {phase:.6f})")
 
 
-def sweep_deck(name, *, clocks=None):
+def sweep_deck(name, *, clocks=None, reltol=1e-3, tight=False):
     kind, amp, freq, full_clocks = CASES[name]
     clocks = full_clocks if clocks is None else clocks
     if not FIRST < clocks <= full_clocks:
@@ -155,12 +182,14 @@ def sweep_deck(name, *, clocks=None):
     for i, variable in enumerate(measurements):
         redirect = ">" if i == 0 else ">>"
         body.append(f"echo {variable} = $&{variable} {redirect} extrema.txt")
-    # Interpolate the adaptive trace onto two once-per-clock grids. The
-    # first stores the actual voltage across each isolated capacitor pair.
+    # Sample the loaded source before release, the four capacitor voltages
+    # in the hold aperture, and the updated outputs at the end of phase two.
     for name_, (bot, top) in PLATES.items():
         body.append(f"let {name_} = v(x.xl.{bot}p)-v(x.xl.{bot}n)"
                     f"-(v(x.xl.{top}p)-v(x.xl.{top}n))")
     for filename, offset, vectors in (
+        ("sources", SOURCE_OFFSET, ["d1", "v(x.p1e)", "v(x.p1eb)"]),
+        ("release", APERTURE_END, ["v(x.p1e)", "v(x.p1eb)"]),
         ("held", HOLD_OFFSET, list(PLATES) + gates),
         ("samples", T, list(NODE.values()) + ["v(dout)", "v(vinp)", "v(vinn)"]),
     ):
@@ -172,13 +201,15 @@ def sweep_deck(name, *, clocks=None):
             body.append(f"let {col} = interpolate(tran1.{vec})")
             names.append(col)
         body.append(f"wrdata {filename}.txt {' '.join(names)}")
+    integration = ("method=gear vntol=1e-9 abstol=1e-13 chgtol=1e-16" if tight
+                   else "method=trap xmu=0.495")
     return (header(f"{name}: {kind} {amp:+.2f} D")
-            + sources(p, n)
+            + sources(p, n, ramp_during_reset=True)
             + f"Vclk clk 0 pulse(0 {VDD} {T0:g} 0.2n 0.2n {T / 2 - 0.2e-9:.9e} {T:.12e})\n"
             + f"Vrst rst 0 pwl(0 {VDD} {RST_END:g} {VDD} {RST_END + 1e-9:.9e} 0)\n"
             + f"X vinp vinn vrefp vrefn vcm clk rst dout doutb vdd 0 sd2_modulator\n"
             + reset_nodeset("x.xl.", "x.")
-            + ".option method=gear reltol=1e-3 bypass=1\n"
+            + f".option {integration} itl4=80 reltol={reltol:g} bypass=0\n"
             + control("\n".join(body)))
 
 
@@ -188,7 +219,7 @@ def request(build, stem, names):
         (build / f"{name}.spice").write_text(sweep_deck(name))
         decks.append({"id": name, "deck": f"{name}.spice",
                       "inputs": ["sd2_modulator.spice"],
-                      "outputs": ["samples.txt", "held.txt", "extrema.txt"], "timeout_s": 3400})
+                      "outputs": SWEEP_FILES, "timeout_s": 3400})
     req = {"backend": "batch", "models": {"pdk": "ihp-sg13g2"}, "decks": decks,
            "options": {"threads_per_worker": 1, "max_workers": len(names)},
            "batch": {"capacity_wait_s": 600, "job_timeout_s": 3600}}
