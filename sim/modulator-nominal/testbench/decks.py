@@ -164,13 +164,29 @@ def edge_breakpoints():
     return f"Vedge edge_grid 0 pwl({knots} r=0)\n"
 
 
+def sweep_circuit(name, *, reltol=1e-3, tight=False, refine_edges=False, last_clock=None):
+    """Circuit and solver shared by continuous sweeps and same-grid stopped transfers."""
+    kind, amp, _, _ = CASES[name]
+    p, n = stimulus(name)
+    integration = ("method=gear vntol=1e-9 abstol=1e-13 chgtol=1e-16" if tight
+                   else "method=trap xmu=0.495")
+    pulse_count = "" if last_clock is None else f" {last_clock + 1}"
+    return (header(f"{name}: {kind} {amp:+.2f} D")
+            + sources(p, n, ramp_during_reset=True)
+            + f"Vclk clk 0 pulse(0 {VDD} {T0:g} 0.2n 0.2n {T / 2 - 0.2e-9:.9e} {T:.12e}{pulse_count})\n"
+            + (edge_breakpoints() if refine_edges else "")
+            + f"Vrst rst 0 pwl(0 {VDD} {RST_END:g} {VDD} {RST_END + 1e-9:.9e} 0)\n"
+            + f"X vinp vinn vrefp vrefn vcm clk rst dout doutb vdd 0 sd2_modulator\n"
+            + reset_nodeset("x.xl.", "x.")
+            + f".option {integration} itl4=80 reltol={reltol:g} bypass=0\n")
+
+
 def sweep_deck(name, *, clocks=None, reltol=1e-3, tight=False, refine_edges=False):
-    kind, amp, freq, full_clocks = CASES[name]
+    full_clocks = CASES[name][3]
     clocks = full_clocks if clocks is None else clocks
     if not FIRST < clocks <= full_clocks:
         raise ValueError(f"{name}: invalid diagnostic capture length")
 
-    p, n = stimulus(name)
     tstop = clocks * T
     step = T / 12
     save = " ".join(NODE.values())
@@ -213,16 +229,7 @@ def sweep_deck(name, *, clocks=None, reltol=1e-3, tight=False, refine_edges=Fals
             body.append(f"let {col} = interpolate(tran1.{vec})")
             names.append(col)
         body.append(f"wrdata {filename}.txt {' '.join(names)}")
-    integration = ("method=gear vntol=1e-9 abstol=1e-13 chgtol=1e-16" if tight
-                   else "method=trap xmu=0.495")
-    return (header(f"{name}: {kind} {amp:+.2f} D")
-            + sources(p, n, ramp_during_reset=True)
-            + f"Vclk clk 0 pulse(0 {VDD} {T0:g} 0.2n 0.2n {T / 2 - 0.2e-9:.9e} {T:.12e})\n"
-            + (edge_breakpoints() if refine_edges else "")
-            + f"Vrst rst 0 pwl(0 {VDD} {RST_END:g} {VDD} {RST_END + 1e-9:.9e} 0)\n"
-            + f"X vinp vinn vrefp vrefn vcm clk rst dout doutb vdd 0 sd2_modulator\n"
-            + reset_nodeset("x.xl.", "x.")
-            + f".option {integration} itl4=80 reltol={reltol:g} bypass=0\n"
+    return (sweep_circuit(name, reltol=reltol, tight=tight, refine_edges=refine_edges)
             + control("\n".join(body)))
 
 

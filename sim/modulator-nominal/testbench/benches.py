@@ -6,9 +6,9 @@
 Each is one ngspice run; the multi-case stimulus sweeps are in decks.py.
 """
 
+import argparse
 import pathlib
 import shutil
-import sys
 
 import decks as d
 import loaded
@@ -157,4 +157,25 @@ def main(build):
 
 
 if __name__ == "__main__":
-    main(pathlib.Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build", type=pathlib.Path)
+    parser.add_argument("--sweep-stop", nargs=2, metavar=("CASE", "CLOCK"),
+                        help="generate a stopped transfer on the continuous sweep's solver grid")
+    parser.add_argument("--refine-edges", action="store_true", help="match a refined-grid sweep stop")
+    args = parser.parse_args()
+    if args.sweep_stop:
+        case, clock_text = args.sweep_stop
+        if case not in d.CASES:
+            parser.error(f"unknown nominal sweep {case}")
+        try:
+            clock = int(clock_text)
+            text = loaded.sweep_stop(case, clock, refine_edges=args.refine_edges)
+        except ValueError as error:
+            parser.error(str(error))
+        args.build.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(d.NETLIST, args.build / d.NETLIST.name)
+        (args.build / f"stop_{case}_{clock}.spice").write_text(text)
+    elif args.refine_edges:
+        parser.error("--refine-edges requires --sweep-stop")
+    else:
+        main(args.build.resolve())

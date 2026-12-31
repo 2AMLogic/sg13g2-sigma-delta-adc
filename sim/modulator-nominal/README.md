@@ -184,3 +184,17 @@ Run that deck with `run_local.py` alongside the fixed stopped benches. The
 recorder includes additional completed stopped units whose decks match the
 generator. Their clock history and stimulus phase match the corresponding
 continuous sweep.
+
+A same-grid stop reproduces a continuous sweep's circuit, reset, integration
+method, timestep and clock edges through the selected transfer. For example,
+regenerate the refined 8 kHz trajectory through clock 520 with:
+
+```sh
+python "$TB/benches.py" "$W/matched-staged" --sweep-stop sin8k_65 520 --refine-edges
+python "$TB/run_local.py" "$W/matched-staged" "$W/matched-out" stop_sin8k_65_520
+```
+
+Omit `--refine-edges` for a default-grid trajectory. Read the stopped trace
+with `loaded.trace(name, path)` and compare its signed held demand and both DAC
+decisions to the continuous sweep. Record the same-grid diagnostic separately
+from the higher-precision Gear stop used for nominal settling.

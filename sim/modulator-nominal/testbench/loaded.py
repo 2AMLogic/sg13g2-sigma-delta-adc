@@ -59,20 +59,8 @@ XCMP o2p o2n p1 ibcmp latch latchb vdd 0 comparator
 Vy y 0 pwl(0 1.2 2n 1.2 3n {0 if sign > 0 else 1.2})
 Vyb yb 0 pwl(0 0 2n 0 3n {1.2 if sign > 0 else 0})"""
         clk, loop, out = "", "x.", ""
-    nodes = [f"v({clk}{g})" for g in GATES] + ["v(y)"]
-    diff = {}
-    for q in DIFF:
-        path = out if q.startswith("o") else loop
-        p, n = (f"v({path}{q}{side})" for side in "pn")
-        nodes.extend((p, n))
-        diff[q] = f"{p}-{n}"
-        if q.startswith("o"):
-            diff["cm" + q[1]] = f"({p}+{n})/2"
-    body = [f"save {' '.join(nodes)}", f"tran 1n {stop:.15e} {start:.15e} 1n"]
-    body += d.complete_transient(float(f"{stop:.15e}"))
-    body += [f"let {q} = {expr}" for q, expr in diff.items()]
-    cols = nodes[:5] + DIFF + ["cm1", "cm2"]
-    body += ["set wr_singlescale", f"wrdata {name}.txt {' '.join(cols)}"]
+    control = trace_control(name, clk, loop, out, "y", stop,
+                            f"tran 1n {stop:.15e} {start:.15e} 1n")
     half = sign * 0.65 * d.D / 2
     rst_end = d.RST_END if stopped else d.T0 + 16 * d.T - 50e-9
     if not stopped:
@@ -85,7 +73,35 @@ Vyb yb 0 pwl(0 0 2n 0 3n {1.2 if sign > 0 else 0})"""
             + f"Vrst rst 0 pwl(0 1.2 {rst_end:.12e} 1.2 {rst_end+1e-9:.12e} 0)\n"
             + dut + "\n" + d.reset_nodeset(loop, out, "y" if stopped else "latch")
             + f".option method=gear reltol={tolerance} vntol=1e-9 abstol=1e-13 chgtol=1e-16\n"
-            + d.control("\n".join(body)))
+            + control)
+
+
+def trace_control(name, clk, loop, out, latch, stop, tran):
+    nodes = [f"v({clk}{g})" for g in GATES] + [f"v({latch})"]
+    diff = {}
+    for q in DIFF:
+        path = out if q.startswith("o") else loop
+        p, n = (f"v({path}{q}{side})" for side in "pn")
+        nodes.extend((p, n))
+        diff[q] = f"{p}-{n}"
+        if q.startswith("o"):
+            diff["cm" + q[1]] = f"({p}+{n})/2"
+    body = [f"save {' '.join(nodes)}", tran]
+    body += d.complete_transient(float(f"{stop:.15e}"))
+    body += [f"let {q} = {expr}" for q, expr in diff.items()]
+    cols = nodes[:5] + DIFF + ["cm1", "cm2"]
+    body += ["set wr_singlescale", f"wrdata {name}.txt {' '.join(cols)}"]
+    return d.control("\n".join(body))
+
+
+def sweep_stop(case, clock, *, refine_edges=False):
+    """Extend the final phase while preserving the continuous sweep's electrical and solver history."""
+    name = f"stop_{case}_{clock}"
+    stop_parameters(name)
+    stop = (clock + 0.5) * d.T + d.T0 + 425e-9
+    return (d.sweep_circuit(case, refine_edges=refine_edges, last_clock=clock)
+            + trace_control(name, "x.", "x.xl.", "x.", "dout", stop,
+                            f"tran {d.T/12:.12e} {stop:.15e} 0 4n"))
 
 
 def finite_gain(stage, before, final):

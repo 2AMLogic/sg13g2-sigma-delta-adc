@@ -391,6 +391,23 @@ class NominalEvidence(unittest.TestCase):
         with self.assertRaises(ValueError):
             loaded.deck("stop_sin1k_65_15")
 
+    def test_matched_stop_extends_only_the_final_phase_of_the_sweep(self):
+        for refined in (False, True):
+            with self.subTest(refined=refined):
+                name = "sin8k_65"
+                sweep = decks.sweep_deck(name, refine_edges=refined).split(".control\n")[0]
+                stopped = loaded.sweep_stop(name, 520, refine_edges=refined)
+                circuit, control = stopped.split(".control\n")
+                # Every component and solver option is identical up to the final clock.
+                self.assertEqual(circuit.replace(" 521)\n", ")\n"), sweep)
+                self.assertIn(" 521)\n", circuit)
+                self.assertIn(f"tran {decks.T/12:.12e} ", control)
+                self.assertIn(" 0 4n\n", control)
+                self.assertIn("v(dout)", control)
+                self.assertIn("wrdata stop_sin8k_65_520.txt ", control)
+        with self.assertRaises(ValueError):
+            loaded.sweep_stop("sin8k_65", decks.CASES["sin8k_65"][3])
+
     def test_zero_rows_and_truncated_transients_cannot_get_receipts(self):
         with TemporaryDirectory() as tmp:
             log = Path(tmp)/"stdout.bin"
