@@ -30,20 +30,19 @@ def paired_result(coarse, tight):
     y0, e0, f0 = coarse
     y1, e1, f1 = tight
     mismatch = np.flatnonzero(y0 != y1).tolist()
-    scored_history_matches = all(k < d.FIRST - 1 for k in mismatch)
     caps = {}
     for cap in d.PLATES:
         scale = 1e6 / min(f0[cap], f1[cap])
         caps[cap] = dict(coarse_ppm=float(np.max(np.abs(e0[cap])) * scale),
                          tight_ppm=float(np.max(np.abs(e1[cap])) * scale))
-        if scored_history_matches:
+        if not mismatch:
             shift = np.abs(e1[cap] - e0[cap]) * scale
             # Leave headroom for the observed solver movement at each instant.
             budget = np.abs(e1[cap]) * scale + shift
             caps[cap].update(change_ppm=float(np.max(shift)), tight_plus_change_ppm=float(np.max(budget)))
     if any(max(c["coarse_ppm"], c["tight_ppm"]) > 10 for c in caps.values()):
         grade = "fail"
-    elif not scored_history_matches:
+    elif mismatch:
         grade = "incomplete"
     else:
         grade = "pass" if all(c["tight_plus_change_ppm"] <= 10 for c in caps.values()) else "fail"

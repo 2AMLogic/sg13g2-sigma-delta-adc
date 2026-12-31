@@ -149,8 +149,9 @@ all the fixed benches are available. Missing cases remain incomplete and the
 command exits nonzero. The full recorder also requires paired acquisition
 prefixes. It checks each scored source error at tight precision plus its
 change from the sweep settings, in ppm of the smaller measured full step,
-and reports differing latch decisions. Both the scored decisions and the
-previous decision must match for a paired comparison.
+and reports differing latch decisions. All decisions from the initial
+clock must match for a paired comparison because the integrators carry
+earlier DAC charges into the scored window.
 
 The recorder verifies the staged schematic, deck, output digests, PDK
 revision and ngspice version against local run receipts or the batch worker report before publishing

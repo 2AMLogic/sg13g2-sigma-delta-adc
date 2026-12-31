@@ -52,6 +52,12 @@ class NominalEvidence(unittest.TestCase):
         mismatch = check_prefixes.paired_result(coarse, (other, errors, steps))
         self.assertEqual(mismatch["grade"], "incomplete")
         self.assertNotIn("change_ppm", mismatch["capacitors"]["dac2"])
+        # An earlier decision changes the integrator state carried into the
+        # scored window, even when all of its decisions subsequently match.
+        other = y.copy()
+        other[decks.FIRST - 4] = -1
+        self.assertEqual(check_prefixes.paired_result(coarse, (other, errors, steps))["grade"],
+                         "incomplete")
 
     def test_partial_sweeps_require_both_replay_inputs(self):
         with TemporaryDirectory() as tmp:
