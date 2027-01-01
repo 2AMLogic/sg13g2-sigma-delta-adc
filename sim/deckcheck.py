@@ -77,8 +77,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sabotage", action="store_true",
                         help="force every corner to typical sections (negative control)")
     args = parser.parse_args(argv)
-    corners = resolve_corners(["mos"])
-    problems = check(sabotage(corners) if args.sabotage else corners)
+    if args.sabotage:
+        problems = check(sabotage(resolve_corners(["mos"])))
+    else:
+        problems = check()
     for problem in problems:
         print(f"FAIL: {problem}")
     if not problems:
