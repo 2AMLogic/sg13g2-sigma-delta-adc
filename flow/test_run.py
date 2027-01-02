@@ -1,5 +1,6 @@
 """PDK-free checks of the evidence used to publish and re-judge a record."""
 
+import gzip
 import json
 import shutil
 import tempfile
@@ -13,18 +14,20 @@ RECORD = run.RECORDS / "20270102-160252-30fccce"
 
 
 def load(name):
-    return json.loads((RECORD / f"{name}.json").read_text())
+    return json.loads(run.read(run.report_path(RECORD, name)))
 
 
 def stage(tmp, name, report, summary=None):
     """Refresh the file digest so only a content check can catch the change."""
     record = shutil.copytree(RECORD, Path(tmp) / RECORD.name)
-    if summary is None:
-        summary = load("summary")
-    path = record / f"{name}.json"
-    path.write_text(json.dumps(report))
-    summary["files_sha256"][path.name] = run.sha256(path)
-    (record / "summary.json").write_text(json.dumps(summary))
+    path = run.report_path(record, name)
+    data = json.dumps(report).encode()
+    path.write_bytes(gzip.compress(data) if path.suffix == ".gz" else data)
+    if name != "summary":
+        if summary is None:
+            summary = load("summary")
+        summary["files_sha256"][path.name] = run.sha256(path)
+        (record / "summary.json").write_text(json.dumps(summary))
     return record
 
 
@@ -34,6 +37,37 @@ def check_with(name, report, summary=None):
 
 
 class RecordTest(unittest.TestCase):
+    def test_extraction_must_read_the_checked_gds(self):
+        extract = load("extract")
+        extract["provenance"]["input"]["content_hash"] = "sha256:" + "0" * 64
+        self.assertEqual(check_with("extract", extract),
+                         [f"Extraction input is not {run.TOP}.gds.gz"])
+
+    def test_extraction_must_produce_the_lvs_netlist(self):
+        extract = load("extract")
+        extract["netlist_sha256"] = "0" * 64
+        self.assertEqual(check_with("extract", extract),
+                         [f"Extraction output is not {run.TOP}.gate.spice.gz"])
+
+    def test_sta_requires_complete_constraints_at_every_corner(self):
+        for index, corner in enumerate(run.CORNERS):
+            with self.subTest(corner=corner):
+                sta = load("sta")
+                result = sta["corners"][index]
+                self.assertEqual(result["timing_status"], "constrained")
+                result["constraint_completeness"]["status"] = "incomplete"
+                self.assertEqual(check_with("sta", sta), [f"STA {corner}: incomplete constraints"])
+
+    def test_routed_cell_area_must_fit_the_core(self):
+        summary = load("summary")
+        del summary["routed_cell_area_um2"]
+        self.assertIn("area: invalid routed cell area", check_with("summary", summary))
+        too_large = summary["core_area_um2"] + 1
+        for area in (None, True, "1", 0, -1, float("nan"), float("inf"), too_large):
+            with self.subTest(area=area):
+                summary["routed_cell_area_um2"] = area
+                self.assertIn("area: invalid routed cell area", check_with("summary", summary))
+
     def test_pdk_with_and_without_install_metadata(self):
         self.assertEqual(run.check(RECORD), [])
         par, summary = load("par"), load("summary")
@@ -109,7 +143,7 @@ class RecordTest(unittest.TestCase):
         summary = load("summary")
         summary["clock_period_ns"] = 250
         summary["power_basis"]["corner"] = "slow_1p08V_125C"
-        problems = check_with("sta", load("sta"), summary)
+        problems = check_with("summary", summary)
         self.assertIn("summary.json: clock_period_ns disagrees with the reports", problems)
         self.assertIn("summary.json: wrong power corner", problems)
 

@@ -16,6 +16,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -134,6 +135,9 @@ def judge(reports, summary, digest):
         need(c["deck"]["name"] == f"sg13g2_stdcell__{c['corner']}", f"{name}: wrong library")
         need(c["timing_status"] == "constrained" and c["spef_annotation"]["annotation_complete"],
              f"{name}: unconstrained or incomplete parasitics")
+        # A constrained clock alone can leave I/O paths out of the slack report.
+        need((c.get("constraint_completeness") or {}).get("status") == "complete",
+             f"{name}: incomplete constraints")
         for side, field in (("setup", "worst_slack_ns"), ("hold", "worst_hold_slack_ns")):
             need(0 <= c[field] < PERIOD_NS and c[f"{side}_violation_count"] == 0,
                  f"{name}: {side} slack {c[field]} ns")
@@ -198,6 +202,9 @@ def judge(reports, summary, digest):
              f"{name}: activity does not cover every signal net")
     need(summary["routed_cell_count"] + par["power"]["placed"]["fillers"]
          == par["power"]["placed"]["components"], "area: cell count disagrees with the DEF")
+    area = summary.get("routed_cell_area_um2")
+    need(type(area) in (int, float) and 0 < area <= par["core_area_um2"] and math.isfinite(area),
+         "area: invalid routed cell area")
     need(0 < reports["power-idle"]["estimated_power_mw"] < reports["power"]["estimated_power_mw"],
          "control: an idle input does not lower the power")
     return out
@@ -205,6 +212,10 @@ def judge(reports, summary, digest):
 
 def read(path):
     return gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes()
+
+
+def report_path(record, name):
+    return record / (f"{name}.json.gz" if name in GZIPPED else f"{name}.json")
 
 
 def check(record):
@@ -217,16 +228,18 @@ def check(record):
             if sha256(record / n) != bound[n]]
     if out:
         return out
-    reports = {r: json.loads(read(record / (f"{r}.json" + ".gz" * (r in GZIPPED))))
-               for r in REPORTS}
+    reports = {r: json.loads(read(report_path(record, r))) for r in REPORTS}
     # The reports describe these artifacts, and the summary repeats the reports.
     digest = {n: hashlib.sha256(read(record / n)).hexdigest() for n in ARTIFACTS}
     out = judge(reports, summary, digest)
+    extract = reports["extract"]
     for label, got, name in (
         ("Synthesis output", reports["synthesize"]["netlist_sha256"], f"{TOP}_synth.v"),
         ("P&R input", reports["par"]["provenance"]["input"]["content_hash"], f"{TOP}_synth.v"),
         ("DRC input", reports["drc"]["provenance"]["input"]["content_hash"], f"{TOP}.gds.gz"),
         ("ERC input", reports["erc"]["provenance"]["input"]["content_hash"], f"{TOP}.gds.gz"),
+        ("Extraction input", extract["provenance"]["input"].get("content_hash"), f"{TOP}.gds.gz"),
+        ("Extraction output", extract.get("netlist_sha256"), f"{TOP}.gate.spice.gz"),
         ("LVS reference", reports["lvs"]["environment"]["reference_sha256"], f"{TOP}.v"),
         ("LVS layout", reports["lvs"]["environment"]["layout_sha256"], f"{TOP}.gate.spice.gz"),
         ("PCM words", summary["pcm_sha256"]["rtl"], "pcm.jsonl.gz"),
@@ -399,10 +412,11 @@ def run():
         for host, short in ((f"{ROOT}/", ""), (env["PDK_ROOT"], "$PDK_ROOT"),
                             (str(Path.home()), "~")):
             text = text.replace(host, short)
-        if name in GZIPPED:
-            (record / f"{name}.json.gz").write_bytes(gzip.compress(text.encode(), mtime=0))
+        path = report_path(record, name)
+        if path.suffix == ".gz":
+            path.write_bytes(gzip.compress(text.encode(), mtime=0))
         else:
-            (record / f"{name}.json").write_text(text.rstrip("\n") + "\n")
+            path.write_text(text.rstrip("\n") + "\n")
     summary["files_sha256"] = {p.name: sha256(p) for p in sorted(record.iterdir())}
     (record / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return publish(record, RECORDS)

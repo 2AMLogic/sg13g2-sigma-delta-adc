@@ -28,7 +28,13 @@ in order:
 | Controls: power with an idle input, and with the engine's default activity | same |
 
 The runner stages each record in `flow/build/` and publishes it only after
-`--check` passes. The checker compares each simulation's DUT and SDF hashes
+`--check` passes. The extraction report must identify the same GDS checked
+by DRC and ERC and the same gate SPICE used by LVS. The checker compares
+hashes of the uncompressed files. Each STA corner must report complete
+constraints, including I/O delays. The routed cell area must be finite,
+positive and no larger than the core.
+
+The checker compares each simulation's DUT and SDF hashes
 with the synthesis, routing and timing evidence. It also checks the clock,
 routed parasitics, power library and VCD hashes for the tone and idle runs.
 The annotated nets plus clock nets must cover the signal count reported by
