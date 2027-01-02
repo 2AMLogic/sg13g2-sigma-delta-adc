@@ -7,6 +7,7 @@ Synthesis and place-and-route recipes (Yosys, OpenROAD), driven through klt.
 ```
 .venv/bin/python flow/run.py      # run everything, append records/<id>/
 python3 flow/run.py --check       # judge the committed records; needs no tools
+python3 -m unittest flow.test_run -v  # test the record checks without a PDK
 ```
 
 `run.py` needs the `.venv` of [`verification/`](../verification/README.md),
@@ -26,7 +27,12 @@ in order:
 | Switching activity at the SNDR stimulus, then average power | `power_bench.v`, `request-sim-activity.json`, `request-power.json` |
 | Controls: power with an idle input, and with the engine's default activity | same |
 
-A run that fails any check writes no record.
+The runner stages each record in `flow/build/` and publishes it only after
+`--check` passes. The checker compares each simulation's DUT and SDF hashes
+with the synthesis, routing and timing evidence. It also checks the clock,
+routed parasitics, power library and VCD hashes for the tone and idle runs.
+The PDK name and version come from the route report. If klt has no install
+digest, `summary.json` records `install_sha256` as `null`.
 
 **Constraints.** The clock is 4.096 MHz (244.140625 ns). These boundary values
 are assumptions until the modulator and the macro's output are designed: inputs

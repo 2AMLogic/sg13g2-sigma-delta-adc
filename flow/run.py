@@ -32,9 +32,12 @@ RECORDS = FLOW / "records"
 TOP = "sinc3_decimator"
 GDS = f"flow/build/route/{TOP}.gds"
 CORNERS = ("slow_1p08V_125C", "typ_1p20V_25C", "fast_1p32V_m40C")
+SLOW_CORNER, POWER_CORNER, FAST_CORNER = CORNERS
 PERIOD_NS = 1000 / 4.096
-POWER_CORNER = "typ_1p20V_25C"
 SIMS = ("rtl", "synth", "routed-slow", "routed-fast")
+SDF = {"routed-slow": (SLOW_CORNER, "max"), "routed-fast": (FAST_CORNER, "min"),
+       "activity": (POWER_CORNER, "typ")}
+POWER_REPORTS = ("power", "power-idle", "power-default")
 TESTS = {"dc_step_reaches_reference_codes", "overload_recovers_without_wraparound",
          "corrupted_output_fails_comparison", "modulator_spectrum"}
 # power_bench.v: clocks before the recorded window, and in it (two tone periods)
@@ -51,13 +54,20 @@ ARTIFACTS = {
     "pcm.jsonl.gz": "pcm-rtl.jsonl",
 }
 REPORTS = ("synthesize", "par", "par-nopower", "sta", "extract", "lvs", "erc", "erc-notie",
-           "drc", *(f"sim-{s}" for s in SIMS), "sim-activity", "power", "power-idle",
-           "power-default")
+           "drc", *(f"sim-{s}" for s in SIMS), "sim-activity", *POWER_REPORTS)
 GZIPPED = {"extract", "lvs"}
 
 
 def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def same_hash(a, b):
+    """klt reports both bare and sha256:-prefixed digests."""
+    if not a or not b:
+        return False
+    digest = a.removeprefix("sha256:")
+    return digest == b.removeprefix("sha256:") and re.fullmatch("[0-9a-f]{64}", digest) is not None
 
 
 # --- judging -----------------------------------------------------------------
@@ -72,7 +82,7 @@ def gate1(par):
     return [] if ok else ["P&R: no complete power grid (gate 1)"]
 
 
-def judge(reports, summary):
+def judge(reports, summary, digest):
     """Every reason the run is not acceptable; empty when it is."""
     out = []
 
@@ -100,40 +110,90 @@ def judge(reports, summary):
     need(any(f["rule"] == "erc.missing_tie" for f in reports["erc-notie"]["erc_findings"]),
          "control: an impossible well tie raised no missing_tie")
 
+    # P&R reports the clock to the nearest ps. STA retains the full constraint.
+    for name in ("par", "par-nopower"):
+        roots = reports[name]["clock_roots"]
+        need([(r["port"], r["period_ns"]) for r in roots] == [("clk", round(PERIOD_NS, 3))],
+             f"{name}: expected clk at {PERIOD_NS} ns")
+    for name in ("sta", *POWER_REPORTS):
+        report = reports[name]
+        need(report["geometry_source"] == "routed" and report["clock_mode"] == "propagated",
+             f"{name}: not on the routed design with a propagated clock")
+        need(report["clock_targets"]["clocks"] == [{"port": "clk", "period_ns": PERIOD_NS}],
+             f"{name}: expected clk at {PERIOD_NS} ns")
+        need(same_hash(report["provenance"]["input"]["content_hash"], digest[f"{TOP}.def.gz"]),
+             f"{name}: wrong routed DEF")
+        need(same_hash(report.get("spef_content_hash"), digest[f"{TOP}.spef.gz"]),
+             f"{name}: wrong routed SPEF")
+
     sta = reports["sta"]
-    need(sta["geometry_source"] == "routed" and sta["clock_mode"] == "propagated",
-         "STA: not on the routed design with a propagated clock")
+    corners = {c["corner"]: c for c in sta["corners"]}
     need([c["corner"] for c in sta["corners"]] == list(CORNERS), "STA: corners missing")
     for c in sta["corners"]:
         name = f"STA {c['corner']}"
+        need(c["deck"]["name"] == f"sg13g2_stdcell__{c['corner']}", f"{name}: wrong library")
         need(c["timing_status"] == "constrained" and c["spef_annotation"]["annotation_complete"],
              f"{name}: unconstrained or incomplete parasitics")
         for side, field in (("setup", "worst_slack_ns"), ("hold", "worst_hold_slack_ns")):
             need(0 <= c[field] < PERIOD_NS and c[f"{side}_violation_count"] == 0,
                  f"{name}: {side} slack {c[field]} ns")
 
+    # klt prepends the PDK models. Each request puts the DUT last, after any bench.
+    dut = {"rtl": reports["synthesize"]["provenance"]["input"]["content_hash"],
+           "synth": digest[f"{TOP}_synth.v"],
+           **{name: digest[f"{TOP}.v"] for name in SDF}}
+    for name, source in dut.items():
+        env = reports[f"sim-{name}"]["environment"]
+        sources = env["sources"]
+        need(sources and same_hash(sources[-1]["sha256"], source),
+             f"{name} replay: wrong DUT source")
+        sdf = env.get("sdf") or {}
+        if name in SDF:
+            corner, selector = SDF[name]
+            expected = corners.get(corner, {}).get("sdf") or {}
+            need(sdf.get("annotated") is True and sdf.get("corner") == selector
+                 and same_hash((sdf.get("file") or {}).get("sha256"), expected.get("content_hash")),
+                 f"{name} replay: expected {corner} SDF ({selector})")
+        else:
+            need(not sdf, f"{name} replay: unexpected SDF")
+
     for name in SIMS:
         sim = reports[f"sim-{name}"]
         passed = {t["name"] for t in sim["tests"] if t["status"] == "passed"}
         need(sim["status"] == "pass" and passed == TESTS and len(sim["tests"]) == len(TESTS),
              f"{name} replay: not all four tests passed")
-        need(bool((sim["environment"].get("sdf") or {}).get("annotated"))
-             == name.startswith("routed"), f"{name} replay: wrong delay annotation")
         need(summary["pcm_sha256"][name] == summary["pcm_sha256"]["rtl"],
              f"{name} replay: PCM words differ from the RTL's")
     need(reports["sim-activity"]["status"] == "pass" and summary["tone_words_match"],
          "activity run: wrong output words")
 
-    power = reports["power"]
-    basis = power["power_basis"]["activity_file"]
-    need(power["power_basis"]["activity_source"] == "vcd"
-         and power["power_basis"]["parasitics"] == "spef_annotated"
-         and not basis["clock_period_mismatch"]
-         and basis["design_nets_annotated"] + basis["design_nets_clock"]
-         == basis["design_nets_total"], "power: activity does not cover every net")
+    typical = corners.get(POWER_CORNER, {}).get("deck", {})
+    need(summary["power_basis"]["corner"] == POWER_CORNER, "summary.json: wrong power corner")
+    for name in POWER_REPORTS:
+        report = reports[name]
+        deck = report["provenance"]["deck"]
+        need(deck["name"] == f"sg13g2_stdcell__{POWER_CORNER}"
+             and same_hash(deck["content_hash"], typical.get("content_hash")),
+             f"{name}: expected {POWER_CORNER} library")
+        basis = report["power_basis"]
+        need(basis["parasitics"] == "spef_annotated"
+             and report["spef_annotation"]["annotation_complete"], f"{name}: incomplete parasitics")
+        if name == "power-default":
+            need(basis["activity_source"] == "engine_default", "control: expected default activity")
+            continue
+        trace = basis.get("activity_file") or {}
+        vcd = summary["power_basis"]["vcd_sha256"].get(name)
+        need(basis["activity_source"] == "vcd" and same_hash(trace.get("content_hash"), vcd),
+             f"{name}: wrong VCD")
+        # power_bench.v rounds each half-period to the simulator's 1 ps resolution.
+        need(trace.get("clock_period_mismatch") is False
+             and abs((trace.get("file_clock_period_ns") or 0) - PERIOD_NS) <= 0.001,
+             f"{name}: wrong VCD clock period")
+        need(trace and trace["design_nets_annotated"] + trace["design_nets_clock"]
+             == trace["design_nets_total"], f"{name}: activity does not cover every net")
     need(summary["routed_cell_count"] + par["power"]["placed"]["fillers"]
          == par["power"]["placed"]["components"], "area: cell count disagrees with the DEF")
-    need(0 < reports["power-idle"]["estimated_power_mw"] < power["estimated_power_mw"],
+    need(0 < reports["power-idle"]["estimated_power_mw"] < reports["power"]["estimated_power_mw"],
          "control: an idle input does not lower the power")
     return out
 
@@ -154,21 +214,19 @@ def check(record):
         return out
     reports = {r: json.loads(read(record / (f"{r}.json" + ".gz" * (r in GZIPPED))))
                for r in REPORTS}
-    out = judge(reports, summary)
     # The reports describe these artifacts, and the summary repeats the reports.
     digest = {n: hashlib.sha256(read(record / n)).hexdigest() for n in ARTIFACTS}
+    out = judge(reports, summary, digest)
     for label, got, name in (
+        ("Synthesis output", reports["synthesize"]["netlist_sha256"], f"{TOP}_synth.v"),
         ("P&R input", reports["par"]["provenance"]["input"]["content_hash"], f"{TOP}_synth.v"),
-        ("STA input", reports["sta"]["provenance"]["input"]["content_hash"], f"{TOP}.def.gz"),
-        ("power input", reports["power"]["provenance"]["input"]["content_hash"],
-         f"{TOP}.def.gz"),
         ("DRC input", reports["drc"]["provenance"]["input"]["content_hash"], f"{TOP}.gds.gz"),
         ("ERC input", reports["erc"]["provenance"]["input"]["content_hash"], f"{TOP}.gds.gz"),
         ("LVS reference", reports["lvs"]["environment"]["reference_sha256"], f"{TOP}.v"),
         ("LVS layout", reports["lvs"]["environment"]["layout_sha256"], f"{TOP}.gate.spice.gz"),
         ("PCM words", summary["pcm_sha256"]["rtl"], "pcm.jsonl.gz"),
     ):
-        if got.removeprefix("sha256:") != digest[name]:
+        if not same_hash(got, digest[name]):
             out.append(f"{label} is not {name}")
     for key, value in headline(reports).items():
         if summary[key] != value:
@@ -178,7 +236,11 @@ def check(record):
 
 def headline(reports):
     par, power = reports["par"], reports["power"]
+    pdk = par["provenance"]["pdk"]
     return {
+        "pdk": {"name": pdk["name"], "version": pdk["version"],
+                "install_sha256": (pdk.get("install") or {}).get("sha256")},
+        "clock_period_ns": PERIOD_NS,
         "timing": {c["corner"]: {"setup_slack_ns": c["worst_slack_ns"],
                                  "hold_slack_ns": c["worst_hold_slack_ns"]}
                    for c in reports["sta"]["corners"]},
@@ -309,9 +371,6 @@ def run():
                                      stderr=subprocess.DEVNULL).stdout.splitlines()[0],
             "cocotb": reports["sim-synth"]["environment"]["cocotb_version"],
         },
-        "pdk": {k: par["provenance"]["pdk"][k] for k in ("name", "version")}
-        | {"install_sha256": par["provenance"]["pdk"]["install"]["sha256"]},
-        "clock_period_ns": PERIOD_NS,
         **headline(reports),
         # The as-built Verilog leaves the gap fillers out; the DEF count includes them.
         "routed_cell_area_um2": round(sum(area[c] for c in cells), 3),
@@ -325,13 +384,9 @@ def run():
         "tone_words_match": words == model.reference_codes(tone).tolist(),
         "pcm_sha256": {s: sha256(BUILD / f"pcm-{s}.jsonl") for s in SIMS},
     }
-    problems = judge(reports, summary)
-    if problems:
-        print("\n".join(problems))
-        raise SystemExit("flow/run.py: FAIL, no record written")
-
-    record = RECORDS / summary["record"]
-    record.mkdir(parents=True)
+    # Check the exact bytes we will publish, using the same checks as --check.
+    record = BUILD / summary["record"]
+    record.mkdir()
     for name, source in ARTIFACTS.items():
         data = (BUILD / source).read_bytes()
         (record / name).write_bytes(gzip.compress(data, mtime=0) if name.endswith(".gz") else data)
@@ -346,7 +401,12 @@ def run():
             (record / f"{name}.json").write_text(text.rstrip("\n") + "\n")
     summary["files_sha256"] = {p.name: sha256(p) for p in sorted(record.iterdir())}
     (record / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    return [record]
+    problems = check(record)
+    if problems:
+        print("\n".join(problems))
+        raise SystemExit("flow/run.py: FAIL, no record published")
+    RECORDS.mkdir(exist_ok=True)
+    return record.rename(RECORDS / record.name)
 
 
 def main():
@@ -354,11 +414,10 @@ def main():
     parser.add_argument("--check", action="store_true", help="judge records, run no tools")
     parser.add_argument("record", nargs="?", type=Path, help="with --check: one record directory")
     args = parser.parse_args()
-    if args.check:
-        records = [args.record] if args.record else sorted(
-            p for p in RECORDS.iterdir() if p.is_dir())
-    else:
-        records = run()
+    if not args.check:
+        print(f"{run().name}: ok")
+        return 0
+    records = [args.record] if args.record else sorted(p for p in RECORDS.iterdir() if p.is_dir())
     failed = not records
     for record in records:
         problems = check(record)
