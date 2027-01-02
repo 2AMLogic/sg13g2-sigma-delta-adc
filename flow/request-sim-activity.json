@@ -1,0 +1,29 @@
+{
+  "engine": "icarus",
+  "hdl_toplevel": "sinc3_decimator",
+  "pdk": {
+    "variant": "ihp-sg13g2",
+    "cell_library": "sg13g2_stdcell"
+  },
+  "sources": [
+    "power_bench.v",
+    "build/route/sinc3_decimator.v"
+  ],
+  "testbench": {
+    "verilog_top": "power_bench",
+    "dut_instance": "power_bench.dut",
+    "pass_marker": "PASS",
+    "fail_marker": "FAIL",
+    "plusargs": [
+      "+bits=../../tone.bits",
+      "+words=../../tone.words",
+      "+vcd=../../tone.vcd"
+    ]
+  },
+  "options": {
+    "sdf": {
+      "file": "build/sta/sinc3_decimator.typ_1p20V_25C.sdf",
+      "corner": "typ"
+    }
+  }
+}

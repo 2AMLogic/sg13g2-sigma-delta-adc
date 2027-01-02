@@ -1,0 +1,24 @@
+{
+  "engine": "icarus",
+  "hdl_toplevel": "sinc3_decimator",
+  "pdk": {
+    "variant": "ihp-sg13g2",
+    "cell_library": "sg13g2_stdcell"
+  },
+  "testbench": {
+    "module": "test_decimator",
+    "search_path": [
+      "../verification/decimator"
+    ]
+  },
+  "sources": [
+    "build/synth/sinc3_decimator_synth.v"
+  ],
+  "options": {
+    "timescale": [
+      "1ns",
+      "1ps"
+    ],
+    "random_seed": 1
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "schema": "klt.sta.request/1",
+  "def": "build/route/sinc3_decimator.def",
+  "spef": "build/route/sinc3_decimator_route.spef",
+  "hdl_toplevel": "sinc3_decimator",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corner": "typ_1p20V_25C"
+  },
+  "constraints": {
+    "clock_port": "clk",
+    "clock_period_ns": 244.140625,
+    "input_delays": {
+      "rst": {
+        "min_ns": 1.0,
+        "max_ns": 122.070312
+      },
+      "din": {
+        "min_ns": 1.0,
+        "max_ns": 122.070312
+      },
+      "din_valid": {
+        "min_ns": 1.0,
+        "max_ns": 122.070312
+      }
+    },
+    "output_delays": {
+      "dout[0]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[1]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[2]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[3]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[4]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[5]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[6]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[7]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[8]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[9]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[10]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[11]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[12]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[13]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[14]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout[15]": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      },
+      "dout_valid": {
+        "min_ns": 0.0,
+        "max_ns": 122.070312
+      }
+    },
+    "input_transition_ns": 0.5,
+    "output_load_pf": 0.05,
+    "propagated_clock": true,
+    "power_activity_file": {
+      "path": "build/tone.vcd",
+      "scope": "power_bench/dut"
+    }
+  }
+}

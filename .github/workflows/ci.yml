@@ -32,6 +32,8 @@ jobs:
         run: python -m unittest test_scorer -v
       - name: Decimator RTL and spectral regression
         run: python verification/run.py
+      - name: Committed decimator implementation record
+        run: python flow/run.py --check
       - name: Modulator netlist matches its generator
         run: python design/gen_netlist.py --check
       - name: Decimator RTL replay of current circuit bits
