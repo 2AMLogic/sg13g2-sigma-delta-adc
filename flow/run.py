@@ -6,7 +6,7 @@
 
 A run needs IHP-Open-PDK 0.3.0, `openroad`, `yosys`, Icarus 13 and `uvx` on PATH,
 NumPy, and a clean work tree. klt comes from the pin in layout/toolchain.json.
-Scratch goes to flow/build/. A run that fails a check writes no record.
+Scratch goes to flow/build/. A run that fails a check publishes no record.
 --check needs only the standard library.
 """
 
@@ -168,6 +168,7 @@ def judge(reports, summary, digest):
          "activity run: wrong output words")
 
     typical = corners.get(POWER_CORNER, {}).get("deck", {})
+    signal_nets = par["spef_sta"]["design_nets_total"]
     need(summary["power_basis"]["corner"] == POWER_CORNER, "summary.json: wrong power corner")
     for name in POWER_REPORTS:
         report = reports[name]
@@ -176,8 +177,9 @@ def judge(reports, summary, digest):
              and same_hash(deck["content_hash"], typical.get("content_hash")),
              f"{name}: expected {POWER_CORNER} library")
         basis = report["power_basis"]
-        need(basis["parasitics"] == "spef_annotated"
-             and report["spef_annotation"]["annotation_complete"], f"{name}: incomplete parasitics")
+        spef = report["spef_annotation"]
+        need(basis["parasitics"] == "spef_annotated" and spef["annotation_complete"]
+             and spef["design_nets_total"] == signal_nets, f"{name}: incomplete parasitics")
         if name == "power-default":
             need(basis["activity_source"] == "engine_default", "control: expected default activity")
             continue
@@ -189,8 +191,11 @@ def judge(reports, summary, digest):
         need(trace.get("clock_period_mismatch") is False
              and abs((trace.get("file_clock_period_ns") or 0) - PERIOD_NS) <= 0.001,
              f"{name}: wrong VCD clock period")
-        need(trace and trace["design_nets_annotated"] + trace["design_nets_clock"]
-             == trace["design_nets_total"], f"{name}: activity does not cover every net")
+        # OpenROAD 26Q4 counts VDD and VSS in the activity walk, unlike 26Q3.
+        # SPEF's design count excludes supplies in both. Require every signal.
+        need(trace and trace["design_nets_total"] in (signal_nets, signal_nets + len(islands))
+             and trace["design_nets_annotated"] + trace["design_nets_clock"] == signal_nets,
+             f"{name}: activity does not cover every signal net")
     need(summary["routed_cell_count"] + par["power"]["placed"]["fillers"]
          == par["power"]["placed"]["components"], "area: cell count disagrees with the DEF")
     need(0 < reports["power-idle"]["estimated_power_mw"] < reports["power"]["estimated_power_mw"],
@@ -384,7 +389,6 @@ def run():
         "tone_words_match": words == model.reference_codes(tone).tolist(),
         "pcm_sha256": {s: sha256(BUILD / f"pcm-{s}.jsonl") for s in SIMS},
     }
-    # Check the exact bytes we will publish, using the same checks as --check.
     record = BUILD / summary["record"]
     record.mkdir()
     for name, source in ARTIFACTS.items():
@@ -401,12 +405,16 @@ def run():
             (record / f"{name}.json").write_text(text.rstrip("\n") + "\n")
     summary["files_sha256"] = {p.name: sha256(p) for p in sorted(record.iterdir())}
     (record / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return publish(record, RECORDS)
+
+
+def publish(record, destination):
+    """Apply --check to the exact bytes before moving them out of scratch."""
     problems = check(record)
     if problems:
-        print("\n".join(problems))
-        raise SystemExit("flow/run.py: FAIL, no record published")
-    RECORDS.mkdir(exist_ok=True)
-    return record.rename(RECORDS / record.name)
+        raise SystemExit("\n".join([*problems, "flow/run.py: FAIL, no record published"]))
+    destination.mkdir(exist_ok=True)
+    return record.rename(destination / record.name)
 
 
 def main():

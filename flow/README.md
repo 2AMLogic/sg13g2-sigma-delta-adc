@@ -31,6 +31,8 @@ The runner stages each record in `flow/build/` and publishes it only after
 `--check` passes. The checker compares each simulation's DUT and SDF hashes
 with the synthesis, routing and timing evidence. It also checks the clock,
 routed parasitics, power library and VCD hashes for the tone and idle runs.
+The annotated nets plus clock nets must cover the signal count reported by
+SPEF annotation. OpenROAD 26Q4 also counts VDD and VSS in its activity total.
 The PDK name and version come from the route report. If klt has no install
 digest, `summary.json` records `install_sha256` as `null`.
 

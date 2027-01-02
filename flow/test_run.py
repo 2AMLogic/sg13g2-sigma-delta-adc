@@ -16,17 +16,21 @@ def load(name):
     return json.loads((RECORD / f"{name}.json").read_text())
 
 
-def check_with(name, report, summary=None):
+def stage(tmp, name, report, summary=None):
     """Refresh the file digest so only a content check can catch the change."""
+    record = shutil.copytree(RECORD, Path(tmp) / RECORD.name)
+    if summary is None:
+        summary = load("summary")
+    path = record / f"{name}.json"
+    path.write_text(json.dumps(report))
+    summary["files_sha256"][path.name] = run.sha256(path)
+    (record / "summary.json").write_text(json.dumps(summary))
+    return record
+
+
+def check_with(name, report, summary=None):
     with tempfile.TemporaryDirectory() as tmp:
-        record = shutil.copytree(RECORD, Path(tmp) / RECORD.name)
-        if summary is None:
-            summary = load("summary")
-        path = record / f"{name}.json"
-        path.write_text(json.dumps(report))
-        summary["files_sha256"][path.name] = run.sha256(path)
-        (record / "summary.json").write_text(json.dumps(summary))
-        return run.check(record)
+        return run.check(stage(tmp, name, report, summary))
 
 
 class RecordTest(unittest.TestCase):
@@ -51,8 +55,13 @@ class RecordTest(unittest.TestCase):
                 self.assertIn(f"{name} replay: wrong DUT source", check_with(f"sim-{name}", sim))
 
     def test_slow_replay_cannot_stand_in_for_fast(self):
-        problems = check_with("sim-routed-fast", load("sim-routed-slow"))
-        self.assertIn("routed-fast replay: expected fast_1p32V_m40C SDF (min)", problems)
+        with tempfile.TemporaryDirectory() as tmp:
+            record = stage(tmp, "sim-routed-fast", load("sim-routed-slow"))
+            destination = Path(tmp) / "records"
+            self.assertIn("routed-fast replay: expected fast_1p32V_m40C SDF (min)", run.check(record))
+            with self.assertRaisesRegex(SystemExit, "routed-fast replay"):
+                run.publish(record, destination)
+            self.assertFalse((destination / record.name).exists())
 
     def test_sdf_file_must_match_sta_even_with_right_selector(self):
         for name in ("routed-slow", "routed-fast", "activity"):
@@ -103,3 +112,14 @@ class RecordTest(unittest.TestCase):
         problems = check_with("sta", load("sta"), summary)
         self.assertIn("summary.json: clock_period_ns disagrees with the reports", problems)
         self.assertIn("summary.json: wrong power corner", problems)
+
+    def test_supplies_in_activity_total_never_hide_missing_signals(self):
+        for supplies in (0, 2):
+            with self.subTest(supplies=supplies):
+                power = load("power")
+                trace = power["power_basis"]["activity_file"]
+                trace["design_nets_total"] += supplies
+                self.assertEqual(check_with("power", power), [])
+                trace["design_nets_annotated"] -= 1
+                self.assertIn("power: activity does not cover every signal net",
+                              check_with("power", power))
