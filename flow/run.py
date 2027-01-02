@@ -131,6 +131,8 @@ def judge(reports, summary):
          and not basis["clock_period_mismatch"]
          and basis["design_nets_annotated"] + basis["design_nets_clock"]
          == basis["design_nets_total"], "power: activity does not cover every net")
+    need(summary["routed_cell_count"] + par["power"]["placed"]["fillers"]
+         == par["power"]["placed"]["components"], "area: cell count disagrees with the DEF")
     need(0 < reports["power-idle"]["estimated_power_mw"] < power["estimated_power_mw"],
          "control: an idle input does not lower the power")
     return out
@@ -182,6 +184,7 @@ def headline(reports):
                    for c in reports["sta"]["corners"]},
         "die_area_um2": par["die_area_um2"],
         "core_area_um2": par["core_area_um2"],
+        "filler_count": par["power"]["placed"]["fillers"],
         "synthesized_cell_area_um2": reports["synthesize"]["area_um2"],
         "power_mw": {"tone": power["power_breakdown_mw"],
                      "idle_input": reports["power-idle"]["power_breakdown_mw"]["total"],
@@ -276,7 +279,10 @@ def run():
         (BUILD / "tone.bits").write_text("\n".join(map(str, bits)) + "\n")
         klt("sim-activity", "functional-verification", "flow/request-sim-activity.json",
             "-o", "flow/build/sim-activity", *J)
-        vcd[name] = sha256(BUILD / "tone.vcd")
+        # Drop the date stamp so that the same activity has the same digest.
+        trace = BUILD / "tone.vcd"
+        trace.write_bytes(re.sub(rb"\A\$date.*?\$end\n", b"", trace.read_bytes(), flags=re.S))
+        vcd[name] = sha256(trace)
         klt(name, "sta", "flow/request-power.json", "--work-dir", "flow/build/power", *J)
     words = [int(w) for w in (BUILD / "tone.words").read_text().split()]
     klt("power-default", "sta", "flow/build/request-power-default.json",
@@ -287,7 +293,6 @@ def run():
     area = {c: float(a) for c, a in
             re.findall(r"^  cell \((\w+)\) \{\s*area : ([0-9.]+);", liberty, re.M)}
     cells = re.findall(r"^\s*(sg13g2_\w+) ", (BUILD / f"route/{TOP}.v").read_text(), re.M)
-    logic = [c for c in cells if not c.startswith("sg13g2_fill")]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     par = reports["par"]
     summary = {
@@ -308,9 +313,9 @@ def run():
         | {"install_sha256": par["provenance"]["pdk"]["install"]["sha256"]},
         "clock_period_ns": PERIOD_NS,
         **headline(reports),
-        "routed_cell_area_um2": round(sum(area[c] for c in logic), 3),
-        "routed_cell_count": len(logic),
-        "filler_count": len(cells) - len(logic),
+        # The as-built Verilog leaves the gap fillers out; the DEF count includes them.
+        "routed_cell_area_um2": round(sum(area[c] for c in cells), 3),
+        "routed_cell_count": len(cells),
         "power_basis": {
             "corner": POWER_CORNER, "stimulus": f"{TONE_HZ} Hz sine, peak {TONE_PEAK:.6f}, "
             "through the ideal modulator of verification/decimator/model.py",

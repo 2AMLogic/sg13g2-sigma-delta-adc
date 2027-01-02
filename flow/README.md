@@ -2,11 +2,46 @@
 
 Synthesis and place-and-route recipes (Yosys, OpenROAD), driven through klt.
 
+## Decimator (`rtl/sinc3_decimator.v`)
+
+```
+.venv/bin/python flow/run.py      # run everything, append records/<id>/
+python3 flow/run.py --check       # judge the committed records; needs no tools
+```
+
+`run.py` needs the `.venv` of [`verification/`](../verification/README.md),
+IHP-Open-PDK 0.3.0, `openroad`, `yosys`, Icarus 13 and `uvx`. It takes `klt`
+from the pin in [`layout/toolchain.json`](../layout/toolchain.json) and runs,
+in order:
+
+| Step | Input |
+|---|---|
+| Synthesis on `sg13g2_stdcell`, slow corner | `request-synthesize.json` |
+| Place-and-route with the `sg13g2` power preset | `request-par.json` |
+| Control: the same route with no `power` block | `request-par-nopower.json` |
+| STA and SDF at the three 1.2 V corners, extracted parasitics | `request-sta.json` |
+| Extraction, LVS, ERC, curated `sg13g2` DRC | `request-lvs.json`, `erc-spec.json` |
+| Control: ERC with an n-well tie that cannot exist | generated from `erc-spec.json` |
+| cocotb regression on the RTL, the synthesized netlist (zero delay) and the routed netlist (slow and fast SDF) | `request-sim-*.json` |
+| Switching activity at the SNDR stimulus, then average power | `power_bench.v`, `request-sim-activity.json`, `request-power.json` |
+| Controls: power with an idle input, and with the engine's default activity | same |
+
+A run that fails any check writes no record.
+
+**Constraints.** The clock is 4.096 MHz (244.140625 ns). These boundary values
+are assumptions until the modulator and the macro's output are designed: inputs
+arrive 1.0 to 122.07 ns (half a clock) after the clock edge with a 0.5 ns slew,
+outputs must be valid half a clock before the next edge, and each output
+drives 50 fF. No clock uncertainty or derate is applied.
+
+**Latest record:** the newest under `records/`. It claims no row of the
+[target specification](../spec/target-spec.md).
+
 ## Structural power delivery (T1 item 11)
 
 **Every `klt place-and-route` request in this directory carries a `power`
-block, and every digital claim built on one is gated on three reads, not
-one.** Without `request.power`, `klt place-and-route` still reaches
+block, except the negative control `request-par-nopower.json`, and every
+digital claim built on one is gated on three reads, not one.** Without `request.power`, `klt place-and-route` still reaches
 `target_stage: "route"` and reports `status: "ok"` having run no `tapcell`,
 no `global_connect`, no `pdngen` and no filler placement — the routed DEF
 has no `SPECIALNETS` section at all, and gate-level LVS still reports
@@ -23,22 +58,23 @@ fallback fired, never that a PDN exists.
 
 The three gates, and where each is read:
 
-1. **`power.pdn: true`** in the P&R response, with a named tapcell master.
+1. **`power.pdn: true`** in the P&R response with `power.placed.status:
+   "complete"`, and either a named tapcell master or **`power.tapless: true`**.
+   `sg13g2_stdcell` is tapless: its cells carry their own well and substrate
+   ties, so the `sg13g2` preset reports `tapcell_master: null` and
+   `endcap_master: null`. The tap evidence is then gate 3's `missing_tie`
+   check, which counts only if the ERC spec declares both ties.
 2. **`power_connectivity.status: "match"`** in a `klt lvs` response — which
    requires `reference.form: "gate-level-verilog"`, the only reference form
    for which `klt lvs` runs the power/ground half of the compare at all.
    Gate on **both** `status` and `power_connectivity.status`; the exit code
    reflects the signal verdict only.
 3. **A `klt erc` supply read** declaring `power_net`/`ground_net` as
-   `"kind": "supply"` over every strap layer, reporting one electrical
-   island per supply and zero `missing_tie`.
+   `"kind": "supply"` over every strap layer, and the well and substrate
+   ties, reporting one electrical island per supply and zero `missing_tie`.
 
-No `request-par.json` is scaffolded here, so gate 1 above stays out of
-reach until one is: the generator that scaffolded this repo has no PDN strap
-geometry for this PDK — no verified tap and endcap masters or strap layers to
-put in a `power` block. That is a gap in the generator's coverage, not a
-statement about this PDK's standard-cell library, which the generator has not
-characterized. To enable gate 1, establish which tap and
-endcap masters and strap layers this PDK's flow uses, and write the
-`power` block from what you establish — or add that geometry to the
-generator's `pnr_power_*` tables and regenerate.
+`request-par.json` gets its grid from `"power": {"preset": "sg13g2"}`: Metal1
+rails on the cell rows, with TopMetal1 and TopMetal2 straps. `erc-spec.json`
+declares both supplies, the n-well tie to VDD and the substrate tie to VSS.
+`run.py` applies all three gates and requires the route without a `power` block
+to fail gate 1.
