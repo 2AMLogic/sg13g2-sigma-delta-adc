@@ -1,0 +1,230 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "sinc3_decimator",
+  "testbench": "power_bench",
+  "status": "pass",
+  "test_count": 1,
+  "passed_count": 1,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "power_bench",
+      "status": "passed",
+      "sim_time_ns": null,
+      "real_time_s": null
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": null,
+    "results_xml": {
+      "path": null,
+      "scope": "absent",
+      "sha256": null
+    },
+    "test_log": {
+      "path": "flow/build/sim-activity/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:64e6b59ab3a7f2d0fcc08a3a55896c00aba44199a0ca27fb4a22b3895cf3644a"
+    },
+    "build_log": {
+      "path": "flow/build/sim-activity/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:704b25c0a14d58db9a0a25057b3bd0e73c4a698397b829a131e923c95f63f4e3"
+    },
+    "random_seed": null,
+    "source_defines": [],
+    "parameters": {},
+    "plusargs": [
+      "+bits=../../tone.bits",
+      "+words=../../tone.words",
+      "+vcd=../../tone.vcd"
+    ],
+    "public": "all",
+    "initial_state": null,
+    "sdf": {
+      "file": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:51fc549688a4d07f556286e3388a66c5383d63836fea2011d1bcbc02704284f6"
+      },
+      "corner": "typ",
+      "entries": "all",
+      "annotated": true,
+      "partial": true,
+      "dropped": {
+        "iopath_cond_expression": {
+          "count": 1615,
+          "reason": "Icarus Verilog's SDF parser accepts only a bare signal or a simple equality as a conditional-path condition; an operator expression (e.g. '(COND ~CLK&~D&SETN (IOPATH ...))', OpenSTA's write_sdf shape for state-dependent arcs) is 'Invalid/malformed COND' and aborts the whole annotation. Those COND-wrapped IOPATH entries were removed before annotation and counted here, and 'arcs' names every affected cell arc. The cell's unconditional arcs are kept, but the state-dependent delay detail of the dropped arcs is NOT represented in this run. A dropped arc with no unconditional IOPATH on the same from/to in the same cell would run with no delay, so the run is refused before the build (issue #9513) and a refusal's 'count' and 'arcs' cover only those arcs. Simple 'COND D' / 'COND D==1'b1' and CONDELSE entries stay in the SDF, counted as 'iopath_cond_unsupported'",
+          "arcs": [
+            {
+              "celltype": "sg13g2_a21o_1",
+              "from": "B1",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13g2_a21oi_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a221oi_1",
+              "from": "A1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a221oi_1",
+              "from": "A2",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a221oi_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a221oi_1",
+              "from": "B2",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a221oi_1",
+              "from": "C1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a22oi_1",
+              "from": "A1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a22oi_1",
+              "from": "A2",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a22oi_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a22oi_1",
+              "from": "B2",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_o21ai_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_xnor2_1",
+              "from": "A",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_xnor2_1",
+              "from": "B",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_xor2_1",
+              "from": "A",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13g2_xor2_1",
+              "from": "B",
+              "to": "X"
+            }
+          ]
+        },
+        "iopath_cond_unsupported": {
+          "count": 8,
+          "reason": "Icarus Verilog applies no COND-wrapped IOPATH entry. A simple condition (e.g. '(COND D (IOPATH ...))' or '(COND D==1'b1 ...)') and CONDELSE parse, but the simulator discards the entry unannotated ('COND not supported.' / 'CONDELSE not supported.', printed only under 'vvp -sdf-warn', which this run passes). Those entries were left in the SDF and counted here, and 'arcs' names every affected cell arc. Each listed arc still carries the delay of the unconditional IOPATH on the same from/to in the same cell, because an arc with none is refused before the build (issue #9513); only the state-dependent delay detail of the conditional entries is not represented in this run",
+          "arcs": [
+            {
+              "celltype": "sg13g2_a21o_1",
+              "from": "A1",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13g2_a21o_1",
+              "from": "A2",
+              "to": "X"
+            }
+          ]
+        },
+        "timingcheck": {
+          "count": 156,
+          "reason": "Icarus Verilog implements SDF delay annotation (IOPATH/INTERCONNECT) but not SDF TIMINGCHECK -- every TIMINGCHECK section in the SDF is dropped, so $setup/$hold/$width checks run against the cell library's own placeholder timing, not the characterised limits in the SDF"
+        },
+        "zero_delay_internal_bus_net_interconnect": {
+          "count": 513,
+          "reason": "Icarus Verilog fails to insert an intermodpath for EVERY INTERCONNECT entry that runs across a bit-select of an internal wire -- both endpoints are ordinary instance pins, and the entry's text is byte-identical to an entry on a scalar net that annotates cleanly, so the decision is made from the netlist the run already compiles (measured live on Icarus 13.0, issue #6075: 0-of-N entries applied at any fanout, unlike a top-level port bit's last-declared-survivor rule). Entries whose every min:typ:max delay value is zero model no delay at any corner, so they are removed before annotation and counted here instead of failing the run -- a non-zero-delay entry on the same net is never dropped, and the run is refused"
+        }
+      },
+      "interconnect_delays": {
+        "total": 2092,
+        "non_zero": 0,
+        "unclassified": 0
+      },
+      "model_path_delays_in_force": null,
+      "timescale": "1ns",
+      "time_unit": "1ns"
+    },
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "9c91c5311e0b10525b2e02bfd30910927d821c0928aff45cb7f34f3a6a3280f8"
+      },
+      {
+        "path": "flow/power_bench.v",
+        "scope": "repo",
+        "sha256": "4d5a1142c9a6715bffa7407035f02582a2beb74b75b2e667477579f663910287"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "309ab2d1faab6c9f4a4efecdd039054e89a417e1736555f2b8d9370b1a6d856c"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.19.dev436+g10d460a9df91",
+    "klt_git_commit": "10d460a9df9151187aa8d3acacd8bc0880d74804",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@10d460a9df9151187aa8d3acacd8bc0880d74804",
+    "klayout_version": "0.30.14",
+    "pdk": {
+      "name": "ihp-sg13g2",
+      "source": "PDK_ROOT environment variable",
+      "version": "fetched:0.3.0",
+      "install": {
+        "sha256": "b3943b5757f106b62bf54d3477f76e4ea6deed9ff3e9772dab598e03b9f4b863",
+        "version": "0.3.0",
+        "via": "artifact-broker",
+        "synced": "2026-11-23T06:48:59Z"
+      },
+      "store_layout": "flat"
+    },
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:6e1a2ab79d34ee3cac6a3523d7f7836f15eca8074467a8ffe7c553ad8e9d0c87"
+    },
+    "request_sha256": "f8aa222013ecb91a5ba09d76ea6075f6e9e9f4b890fc3f16568f7f63569731ea",
+    "sdf_sha256": "51fc549688a4d07f556286e3388a66c5383d63836fea2011d1bcbc02704284f6"
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "sinc3_decimator",
+  "testbench": "test_decimator",
+  "status": "pass",
+  "test_count": 4,
+  "passed_count": 4,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "dc_step_reaches_reference_codes",
+      "status": "passed",
+      "sim_time_ns": 770674.0,
+      "real_time_s": 0.204
+    },
+    {
+      "name": "overload_recovers_without_wraparound",
+      "status": "passed",
+      "sim_time_ns": 1500234.0,
+      "real_time_s": 0.36
+    },
+    {
+      "name": "corrupted_output_fails_comparison",
+      "status": "passed",
+      "sim_time_ns": 188002.0,
+      "real_time_s": 0.045
+    },
+    {
+      "name": "modulator_spectrum",
+      "status": "passed",
+      "sim_time_ns": 128926794.0,
+      "real_time_s": 24.216
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "testbench_module": {
+      "path": "verification/decimator/test_decimator.py",
+      "scope": "repo",
+      "sha256": "518eb2a3d5e03f3b934bf0efe106752320d1768527327aaca7091ce8039ef050"
+    },
+    "results_xml": {
+      "path": "flow/build/sim-rtl/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:ed8786b9e4c094f387db312d5aeaec48e42b2ea653b7ef09ea3cc9b93cf8e66b"
+    },
+    "test_log": {
+      "path": "flow/build/sim-rtl/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:bd354a768888ba33f620b6bd11745654f58b9f4dad1f64df37980c10b56f851c"
+    },
+    "build_log": {
+      "path": "flow/build/sim-rtl/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "public": "all",
+    "initial_state": null,
+    "runs": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "rtl/sinc3_decimator.v",
+        "scope": "repo",
+        "sha256": "edad4c6f9afcec2d6bd0fe0c834fd9b693f42a82028a1183b770676e63687164"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.19.dev436+g10d460a9df91",
+    "klt_git_commit": "10d460a9df9151187aa8d3acacd8bc0880d74804",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@10d460a9df9151187aa8d3acacd8bc0880d74804",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:edad4c6f9afcec2d6bd0fe0c834fd9b693f42a82028a1183b770676e63687164"
+    },
+    "request_sha256": "add24d7adfb0aeff9d998b4c2b014c244c4f0af206c701e279c8db40b0aad343"
+  }
+}

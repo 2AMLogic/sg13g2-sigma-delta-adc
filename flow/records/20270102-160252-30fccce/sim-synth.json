@@ -1,0 +1,115 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "sinc3_decimator",
+  "testbench": "test_decimator",
+  "status": "pass",
+  "test_count": 4,
+  "passed_count": 4,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "dc_step_reaches_reference_codes",
+      "status": "passed",
+      "sim_time_ns": 770674.0,
+      "real_time_s": 0.906
+    },
+    {
+      "name": "overload_recovers_without_wraparound",
+      "status": "passed",
+      "sim_time_ns": 1500234.0,
+      "real_time_s": 1.425
+    },
+    {
+      "name": "corrupted_output_fails_comparison",
+      "status": "passed",
+      "sim_time_ns": 188002.0,
+      "real_time_s": 0.167
+    },
+    {
+      "name": "modulator_spectrum",
+      "status": "passed",
+      "sim_time_ns": 128926794.0,
+      "real_time_s": 127.533
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "testbench_module": {
+      "path": "verification/decimator/test_decimator.py",
+      "scope": "repo",
+      "sha256": "518eb2a3d5e03f3b934bf0efe106752320d1768527327aaca7091ce8039ef050"
+    },
+    "results_xml": {
+      "path": "flow/build/sim-synth/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:6f2799a5ed0fdae5961f1ab31af74582c84b2b9a1ff01215ad2228048cec98eb"
+    },
+    "test_log": {
+      "path": "flow/build/sim-synth/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:ac9f8d0060a0068f0e68148cdca30d29e3ccf6366875b99cd5254c48a0a58555"
+    },
+    "build_log": {
+      "path": "flow/build/sim-synth/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:2d0de86b3d710d565a864722aacd46d50f3334554c27158f2ecbbb1e927dfed4"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "public": "all",
+    "initial_state": null,
+    "runs": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "9c91c5311e0b10525b2e02bfd30910927d821c0928aff45cb7f34f3a6a3280f8"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "3931b15936d7c83191ea94ec76ff3e2e790f22122c06d3b8ac098651a153c97b"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.19.dev436+g10d460a9df91",
+    "klt_git_commit": "10d460a9df9151187aa8d3acacd8bc0880d74804",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@10d460a9df9151187aa8d3acacd8bc0880d74804",
+    "klayout_version": "0.30.14",
+    "pdk": {
+      "name": "ihp-sg13g2",
+      "source": "PDK_ROOT environment variable",
+      "version": "fetched:0.3.0",
+      "install": {
+        "sha256": "b3943b5757f106b62bf54d3477f76e4ea6deed9ff3e9772dab598e03b9f4b863",
+        "version": "0.3.0",
+        "via": "artifact-broker",
+        "synced": "2026-11-23T06:48:59Z"
+      },
+      "store_layout": "flat"
+    },
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:a117f7d54c07cf67c3509cbce1d1ab8b22d596e50c95554eecbcaa422a037547"
+    },
+    "request_sha256": "31f9c7e6ff1a231a0a5de6b4634a332d2c8f4b392323e140c2f054fe96da1299"
+  }
+}

@@ -17,6 +17,9 @@ python3.12 -m venv .venv            # or: uv venv --python 3.12 .venv
 ```
 
 `run.py` writes the spectral report to `verification/build/spectrum.json`.
+With `PCM_DUMP=<file>` set, the tests also append each captured word list to
+that file. [`flow/run.py`](../flow/README.md) uses this to run the same four
+tests on the gate-level netlists and compare the words with the RTL's.
 
 ## What is checked
 

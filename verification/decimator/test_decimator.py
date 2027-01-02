@@ -62,6 +62,9 @@ async def stream(dut, bits, gap_every=0):
         if expected:
             words.append(dut.dout.value.to_signed())
     dut.din_valid.value = 0
+    if os.environ.get("PCM_DUMP"):  # one line per capture, for the gate-level comparison
+        with open(os.environ["PCM_DUMP"], "a") as handle:
+            handle.write(json.dumps(words) + "\n")
     return np.array(words)
 
 
