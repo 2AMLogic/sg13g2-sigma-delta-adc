@@ -41,7 +41,7 @@ The [nominal measurements](sim/modulator-nominal/records/20261231-094854-2e816d3
 PVT and rail sequencing (#9), noise and mismatch (#10), and SNDR, dynamic range
 and power (#11) remain open.
 
-**What exists:** a second-order modulator netlist (`design/`), a `sinc³` decimator (`rtl/`) with a cocotb regression driven by an ideal modulator model (`verification/`), and an SG13G2 SPICE harness with a wiring smoke test (`sim/`).
+**What exists:** a second-order modulator netlist (`design/`), a `sinc³` decimator (`rtl/`) with a cocotb regression driven by an ideal modulator model (`verification/`), a [routed `sg13g2_stdcell` implementation of that decimator](flow/records/20270102-160252-30fccce.md) (`flow/`), and an SG13G2 SPICE harness with a wiring smoke test (`sim/`).
 
 **Analog design**
 

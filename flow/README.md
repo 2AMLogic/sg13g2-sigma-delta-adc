@@ -34,7 +34,7 @@ arrive 1.0 to 122.07 ns (half a clock) after the clock edge with a 0.5 ns slew,
 outputs must be valid half a clock before the next edge, and each output
 drives 50 fF. No clock uncertainty or derate is applied.
 
-**Latest record:** the newest under `records/`. It claims no row of the
+**Latest record:** [20270102-160252-30fccce](records/20270102-160252-30fccce.md). It claims no row of the
 [target specification](../spec/target-spec.md).
 
 ## Structural power delivery (T1 item 11)

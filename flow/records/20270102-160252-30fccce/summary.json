@@ -1,0 +1,124 @@
+{
+  "record": "20270102-160252-30fccce",
+  "commit": "30fccce9f96d253aeba2a3a86073b9f55eff92fd",
+  "scope": "sinc3_decimator only; no converter or macro row is claimed",
+  "tools": {
+    "klt": "0.10.19.dev436+g10d460a9df91",
+    "klt_commit": "10d460a9df9151187aa8d3acacd8bc0880d74804",
+    "openroad": "26Q3-1510-g6cb3f2b704",
+    "yosys": "0.67+post",
+    "klayout": "0.30.14",
+    "icarus": "Icarus Verilog version 13.0 (stable) (v13_0)",
+    "cocotb": "2.1.0"
+  },
+  "pdk": {
+    "name": "ihp-sg13g2",
+    "version": "fetched:0.3.0",
+    "install_sha256": "b3943b5757f106b62bf54d3477f76e4ea6deed9ff3e9772dab598e03b9f4b863"
+  },
+  "clock_period_ns": 244.140625,
+  "timing": {
+    "slow_1p08V_125C": {
+      "setup_slack_ns": 117.457,
+      "hold_slack_ns": 0.45453
+    },
+    "typ_1p20V_25C": {
+      "setup_slack_ns": 119.161,
+      "hold_slack_ns": 0.28586
+    },
+    "fast_1p32V_m40C": {
+      "setup_slack_ns": 120.133,
+      "hold_slack_ns": 0.18997
+    }
+  },
+  "die_area_um2": 32042.8,
+  "core_area_um2": 28340.9,
+  "filler_count": 2546,
+  "synthesized_cell_area_um2": 17544.0006,
+  "power_mw": {
+    "tone": {
+      "internal": 0.0766849,
+      "switching": 0.0210539,
+      "leakage": 0.0002806,
+      "total": 0.0980194,
+      "by_group": {
+        "sequential": {
+          "internal": 0.0409,
+          "switching": 0.00123,
+          "leakage": 8.41e-05,
+          "total": 0.0422
+        },
+        "combinational": {
+          "internal": 0.00673,
+          "switching": 0.00949,
+          "leakage": 0.000128,
+          "total": 0.0163
+        },
+        "clock": {
+          "internal": 0.0291,
+          "switching": 0.0103,
+          "leakage": 6.81e-05,
+          "total": 0.0395
+        },
+        "macro": {
+          "internal": 0.0,
+          "switching": 0.0,
+          "leakage": 0.0,
+          "total": 0.0
+        },
+        "pad": {
+          "internal": 0.0,
+          "switching": 0.0,
+          "leakage": 0.0,
+          "total": 0.0
+        }
+      }
+    },
+    "idle_input": 0.0745076,
+    "engine_default_activity": 0.0943883
+  },
+  "routed_cell_area_um2": 19897.277,
+  "routed_cell_count": 1262,
+  "power_basis": {
+    "corner": "typ_1p20V_25C",
+    "stimulus": "1000 Hz sine, peak 0.353973, through the ideal modulator of verification/decimator/model.py",
+    "activity": "SDF-annotated routed netlist, 8192 clocks after 2048",
+    "vcd_sha256": {
+      "power-idle": "460b030c1fded63e3405856e67c388cda6e0e22df16b74361bc986b3bc21aee7",
+      "power": "c9a07d2d16324beda2ecfa65ede8d3e6bf074bda89afe59ad36f7405eae6fc14"
+    }
+  },
+  "tone_words_match": true,
+  "pcm_sha256": {
+    "rtl": "7b6b79c162216ccaadc6834840336f7a2b285a8c6e6d2d3c1cac1e7029e6a803",
+    "synth": "7b6b79c162216ccaadc6834840336f7a2b285a8c6e6d2d3c1cac1e7029e6a803",
+    "routed-slow": "7b6b79c162216ccaadc6834840336f7a2b285a8c6e6d2d3c1cac1e7029e6a803",
+    "routed-fast": "7b6b79c162216ccaadc6834840336f7a2b285a8c6e6d2d3c1cac1e7029e6a803"
+  },
+  "files_sha256": {
+    "drc.json": "aa8b9e64e5d325d61bfe7f3d7a92aa0c904f3f3922d9ecf0ef39f50761a519ca",
+    "erc-notie.json": "91d0a2d983b9a93dc1b0f78fa88c252fcc858355b1b6adf23d8ddfdd099a1a37",
+    "erc.json": "1a064597fdb4a422c3d2125d712306d5edd8c1aa10a2843a5432f56885520184",
+    "extract.json.gz": "faba41ecbfea2d4723e2cb375f1c6003f81ce986fbe11a58f8d6790457a1d1ff",
+    "lvs.json.gz": "cf8a56c1c5fb50a668d4f4562accb1b2b263f66c8a68e02152c0f165dcb449b4",
+    "par-nopower.json": "ced0a51401d40bc2571dbec89ff58d4f519bc993fdaf82cab563ab8e4d0dd46b",
+    "par.json": "8f5997fda59da82a0ceaf2dcb8a472c683940b9067f3593fdbcc936309adde2d",
+    "pcm.jsonl.gz": "923116f4cb7917699f809e1cb296bdad179121df4f3b6ca74375f64f05be5e83",
+    "power-default.json": "8348f8bb925b7f27b8e06fb239b1bf598edb4e2e2656f3416e3cd8eff1be7a04",
+    "power-idle.json": "d9609aa55575fab1866ffa4f378429133c2d274a62db8ba2697ea91b1659b7fd",
+    "power.json": "283c1eaf5a9f0c29538b5104d7c60d4746e7747e1ac78c732026d40f78faa2ad",
+    "sim-activity.json": "8d636330933ef17684f7a28032fb5744a1bc2b5678bf6dd0cca5c226501efb1a",
+    "sim-routed-fast.json": "99eeceda91a70a4253e0f02d85a7b957e6ea75a35bb3456df1fc0de9f6f77812",
+    "sim-routed-slow.json": "1f0466522fd5c55ef4b13e2ed4f5f7c08a902e2b44b16683e82ccbfe957e0273",
+    "sim-rtl.json": "fb5ad10fe3422f902ba1355b4af50ce1e96e001a762531baa2fcf9202967bd39",
+    "sim-synth.json": "9e1cbbfbcb1199ccbda46445deeb0f77994e7226c1efaec2016ad59d7fe56969",
+    "sinc3_decimator.def.gz": "f461c985c29f89f131ff8f959f28afdbcc97a94285a02607c465601421e82d8f",
+    "sinc3_decimator.gate.spice.gz": "931ef531e401396fc543f0c5b24b341fc83a62c7062038ea83e2a67665912281",
+    "sinc3_decimator.gds.gz": "d00ecdb7b9f8553af50af1c594bc359ab322c48e441254097d5320fa54237d4d",
+    "sinc3_decimator.spef.gz": "b48441d04861af51d54f70db76ce604df303ab9995f99085d5685a04614ce513",
+    "sinc3_decimator.v": "309ab2d1faab6c9f4a4efecdd039054e89a417e1736555f2b8d9370b1a6d856c",
+    "sinc3_decimator_synth.v": "3931b15936d7c83191ea94ec76ff3e2e790f22122c06d3b8ac098651a153c97b",
+    "sta.json": "d39e063aa652bf33a32736107112b2fdfbb259a5486325613898094f17d99fca",
+    "synthesize.json": "f78097be634a249fa218639635f92fcbb378de04f93718adee738ef4ada08515"
+  }
+}
